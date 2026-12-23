@@ -236,7 +236,7 @@ export async function plan(q, onProgress = () => {}) {
 }
 
 // ------------------------------------------------------------------ ovunque
-const DESTS = 'LON PAR BCN MAD LIS OPO AMS BER MUC VIE PRG BUD KRK WAW ATH IST CPH ARN OSL HEL DUB EDI BRU ZRH GVA NCE MRS SVQ VLC AGP PMI IBZ TFS LPA MLA SPU DBV TIA SOF OTP BEG KEF RAK TUN CMN CAI HRG SSH TLV AMM DXB DOH MCT BKK HKT TYO ICN SIN KUL HAN SGN DPS DEL BOM MLE CMB BJS HKG TPE MNL NYC MIA LAX SFO BOS YYZ YUL MEX CUN HAV BOG LIM GRU EZE PUJ CPT JNB NBO ZNZ MRU SYD MEL AKL RIX TLL VNO ZAG SKG HER RHO JTR CFU FAO LYS SEA ORD'.split(' ');
+const DESTS = 'LON PAR BCN MAD LIS OPO AMS BER MUC VIE PRG BUD KRK WAW ATH IST CPH ARN OSL HEL DUB EDI BRU ZRH GVA NCE MRS SVQ VLC AGP PMI IBZ TFS LPA MLA SPU DBV TIA SOF OTP BEG KEF RAK TUN CMN CAI HRG SSH TLV AMM DXB DOH MCT BKK HKT TYO ICN SIN KUL HAN SGN DPS DEL BOM MLE CMB BJS HKG TPE MNL NYC MIA LAX SFO BOS YYZ YUL MEX CUN HAV BOG LIM GRU EZE PUJ CPT JNB NBO ZNZ MRU SYD MEL AKL RIX TLL VNO ZAG SKG HER RHO JTR CFU FAO LYS SEA ORD CTA PMO CAG OLB'.split(' ');
 const REGION_WORDS = { europa: 'EU', asia: 'AS', africa: 'AF', america: 'NA', 'stati uniti': 'NA', usa: 'NA', 'sud america': 'LA', 'america latina': 'LA', caraibi: 'LA', oceania: 'OC', australia: 'OC', 'medio oriente': 'ME' };
 export function regionFrom(text) { const t = String(text || '').toLowerCase(); for (const [w, r] of Object.entries(REGION_WORDS).sort((a, b) => b[0].length - a[0].length)) if (t.includes(w)) return r; return null; }
 // q: { when, oneWay, nightsMin, nightsMax, bag, region, maxKm, limit }

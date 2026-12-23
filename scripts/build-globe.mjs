@@ -13,7 +13,7 @@ const land = polysOf(topo.objects.land).map((p) => p.map(ring));
 const inRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
 const bbox = land.map((p) => { let a = 180, b = 90, c = -180, d = -90; for (const [x, y] of p[0]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a, b, c, d]; });
 const onLand = (x, y) => land.some((p, i) => { const [a, b, c, d] = bbox[i]; return x >= a && x <= c && y >= b && y <= d && inRing(x, y, p[0]) && !p.slice(1).some((h) => inRing(x, y, h)); });
-const STEP = 1.0, dots = [];
+const STEP = .8, dots = [];
 for (let lat = -58; lat <= 83; lat += STEP) {
   const dl = STEP / Math.max(.2, Math.cos((lat * Math.PI) / 180));
   for (let lon = -180 + ((lat * 7) % dl); lon < 180; lon += dl) if (onLand(lon, lat)) dots.push(Math.round(lon * 10) / 10, Math.round(lat * 10) / 10);
@@ -25,6 +25,10 @@ const uses = new Map();
 for (const p of polysOf(topo.objects.countries)) for (const r of p) for (const i of r) { const k = i >= 0 ? i : ~i; uses.set(k, (uses.get(k) || 0) + 1); }
 function simplify(pts, tol) {
   if (pts.length < 3) return pts;
+  // un anello chiuso (un'isola intera in un solo arco) va spezzato nel punto più lontano dall'inizio,
+  // altrimenti inizio e fine coincidono e la semplificazione lo riduce a due punti
+  const [x0, y0] = pts[0], [xn, yn] = pts.at(-1);
+  if (Math.hypot(xn - x0, yn - y0) < 1e-6) { let far = 1, fd = -1; pts.forEach(([x, y], i) => { const d = Math.hypot(x - x0, y - y0); if (d > fd) { fd = d; far = i; } }); if (far > 0 && far < pts.length - 1) return [...simplify(pts.slice(0, far + 1), tol), ...simplify(pts.slice(far), tol).slice(1)]; }
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1; const st = [[0, pts.length - 1]];
   while (st.length) { const [a, b] = st.pop(); const [x1, y1] = pts[a], [x2, y2] = pts[b], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1e-9; let m = -1, md = 0;
     for (let i = a + 1; i < b; i++) { const d = Math.abs(dy * pts[i][0] - dx * pts[i][1] + x2 * y1 - y2 * x1) / L; if (d > md) { md = d; m = i; } }

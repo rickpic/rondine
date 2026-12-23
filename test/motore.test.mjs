@@ -19,6 +19,7 @@ test('andata e ritorno: ogni soluzione ha il ritorno e il totale torna', async (
     assert.ok([0, 1].includes(new Date(c.back.dep.slice(0, 10) + 'T12:00:00Z').getUTCDay()), 'nel weekend si torna domenica o lunedì');
   }
 });
+test('di base il viaggio fino all\'aeroporto non si conta', async () => { const r = await engine.plan({ to: 'Londra', when: 'aprile' }); assert.equal(r.ground, false); assert.ok(r.candidates.every((c) => !c.out.ground && (!c.back || !c.back.ground))); const g = await engine.plan({ to: 'Londra', when: 'aprile', ground: true }); assert.ok(g.candidates.some((c) => c.out.ground)); });
 test('solo andata: niente ritorno', async () => { const r = await engine.plan({ to: 'Lisbona', when: 'aprile', oneWay: true }); assert.ok(r.candidates.every((c) => !c.back)); });
 test('ovunque restituisce mete in ordine di prezzo', async () => {
   const r = await engine.explore({ to: 'Ovunque', when: 'weekend' });

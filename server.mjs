@@ -84,6 +84,7 @@ const routes = {
     if (Number.isFinite(+b.maxSerpPerMonth) && b.maxSerpPerMonth !== '') patch.maxSerpPerMonth = Math.max(0, Math.min(100000, Math.round(+b.maxSerpPerMonth)));
     if (Array.isArray(b.councilMembers)) { const av = council.available(); patch.councilMembers = b.councilMembers.filter((m) => av.includes(m)).slice(0, 5); }
     if (typeof b.notify === 'boolean') patch.notify = b.notify;
+    if (typeof b.groundTransport === 'boolean') patch.groundTransport = b.groundTransport;
     saveSettings(patch); send(res, 200, impostazioni());
   },
   'GET /api/trucchi': (req, res) => send(res, 200, { hacks: HACKS, stopovers: STOPOVERS }),

@@ -30,8 +30,9 @@ C'è anche una versione online, solo con prezzi dimostrativi e senza Claude, che
   - il ritorno, anche verso un altro aeroporto vicino a casa;
   - il biglietto di andata e ritorno unico contro due sole andate.
 
-  Aggiunge bagaglio, treno, cambio d'aeroporto, notti e il rischio di perdere la coincidenza. Poi mette le
-  soluzioni in fila per costo vero: il prezzo più il valore del tuo tempo. Il hidden city non lo propone mai.
+  Aggiunge bagaglio, cambio d'aeroporto, notti e il rischio di perdere la coincidenza. Il treno o il bus fino
+  all'aeroporto si conta solo se lo attivi in Impostazioni: di base non c'è. Poi mette le soluzioni in fila per
+  costo vero: il prezzo più il valore del tuo tempo. Il hidden city non lo propone mai.
 - **Ovunque**. Le mete più economiche in un periodo, anche per un weekend: si parte giovedì, venerdì o sabato e si
   torna domenica o lunedì. Si può restringere a una regione ("Ovunque in Asia").
 - **I periodi a parole** (`lib/periods.mjs`). Rondine capisce:
@@ -98,5 +99,6 @@ si riallenano su quelli.
 npm test
 ```
 
-La mappa del globo viene da Natural Earth (pubblico dominio), tramite il pacchetto world-atlas:
-`vendor/land-110m.json`, trasformata in punti da `npm run globo`.
+La mappa del globo viene da Natural Earth 1:50m (pubblico dominio), tramite il pacchetto world-atlas:
+`vendor/countries-50m.json`. `npm run globo` la trasforma nei punti della terra (`public/globe-dots.json`) e nelle
+coste e nei confini dei paesi (`public/globe-lines.json`).

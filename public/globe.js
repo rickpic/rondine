@@ -15,8 +15,11 @@
   const SWALLOW = new Path2D('M-9 -3c4 0 7 1.6 9.6 4.8C3 -2 6.2 -5.2 10 -6c-3.2 2.4-4.8 5.6-5.6 9.6-1.6 3.2-4.8 4.8-8 4 1.6-.8 2.4-1.6 3.2-3.2C-3.6 3.6-6.8 1.2-9 -3z');
 
   class Globe {
-    constructor(canvas, { dots = [], home = [12.25, 41.8], ink = '#f5f5f7', accent = '#d4ff1f' } = {}) {
+    constructor(canvas, { dots = [], lines = null, home = [12.25, 41.8], ink = '#f5f5f7', accent = '#d4ff1f' } = {}) {
       Object.assign(this, { canvas, ctx: canvas.getContext('2d'), dots, home, ink, accent });
+      // i punti e le linee diventano vettori sulla sfera una volta sola: a ogni fotogramma basta ruotarli
+      const prep = (flat) => { const v = new Float32Array((flat.length / 2) * 3); for (let i = 0, j = 0; i < flat.length; i += 2, j += 3) { const lo = flat[i] * RAD, la = flat[i + 1] * RAD; v[j] = Math.cos(la) * Math.cos(lo); v[j + 1] = Math.cos(la) * Math.sin(lo); v[j + 2] = Math.sin(la); } return v; };
+      this.dv = prep(dots); this.coast = (lines?.coast || []).map(prep); this.border = (lines?.border || []).map(prep);
       this.center = [home[0] - 20, home[1] - 12]; this.markers = []; this.arcs = []; this.bird = null; this.mode = 'idle'; this.offsetX = 0;
       this.anim = null; this.t0 = performance.now(); this.drag = null; this.label = ''; this.zoom = 1; this.pts = new Map();
       this.resize(); new ResizeObserver(() => this.resize()).observe(canvas);
@@ -76,8 +79,21 @@
     draw(t) {
       const c = this.ctx, R = this.R; c.clearRect(0, 0, this.w, this.h);
       c.beginPath(); c.arc(this.cx, this.cy, R, 0, TAU); c.fillStyle = '#0c0c0d'; c.fill(); c.lineWidth = 1; c.strokeStyle = '#26262a'; c.stroke();
-      const d = this.dots, s = Math.max(1.1, Math.min(2.4, R / 260));
-      for (let i = 0; i < d.length; i += 2) { const p = this.project(d[i], d[i + 1]); if (p.z <= 0 || p.x < -4 || p.y < -4 || p.x > this.w + 4 || p.y > this.h + 4) continue; c.fillStyle = `rgba(150,150,156,${(.18 + .62 * p.z).toFixed(3)})`; c.fillRect(p.x - s / 2, p.y - s / 2, s, s); }
+      const l0 = this.center[0] * RAD, p0 = this.center[1] * RAD, cl = Math.cos(l0), sl = Math.sin(l0), cp = Math.cos(p0), sp = Math.sin(p0), cx = this.cx, cy = this.cy, W = this.w + 4, H = this.h + 4;
+      // la terra a punti: più tenui quando ci sono le coste e si è vicini
+      const d = this.dv, s = Math.max(1, Math.min(2, R / 300)), lines = this.coast.length > 0, a0 = lines ? .1 : .18, a1 = lines ? Math.max(.18, .5 - (this.zoom - 1) * .06) : .62;
+      for (let j = 0; j < d.length; j += 3) {
+        const vx = d[j], vy = d[j + 1], vz = d[j + 2], a = vx * cl + vy * sl, Z = sp * vz + cp * a; if (Z <= 0) continue;
+        const x = cx + R * (vy * cl - vx * sl), y = cy - R * (cp * vz - sp * a); if (x < -4 || y < -4 || x > W || y > H) continue;
+        c.fillStyle = `rgba(150,150,156,${(a0 + a1 * Z).toFixed(3)})`; c.fillRect(x - s / 2, y - s / 2, s, s);
+      }
+      // coste e confini, solo sul lato visibile
+      const stroke = (list, style, width) => {
+        c.beginPath();
+        for (const v of list) { let pen = false; for (let j = 0; j < v.length; j += 3) { const vx = v[j], vy = v[j + 1], vz = v[j + 2], a = vx * cl + vy * sl, Z = sp * vz + cp * a; if (Z <= 0) { pen = false; continue; } const x = cx + R * (vy * cl - vx * sl), y = cy - R * (cp * vz - sp * a); if (pen) c.lineTo(x, y); else { c.moveTo(x, y); pen = true; } } }
+        c.strokeStyle = style; c.lineWidth = width; c.lineJoin = 'round'; c.stroke();
+      };
+      if (lines) { const z = Math.min(1, (this.zoom - .8) / 2.5); stroke(this.border, `rgba(150,150,156,${(.22 + .3 * z).toFixed(2)})`, .7 + .3 * z); stroke(this.coast, `rgba(200,200,206,${(.45 + .25 * z).toFixed(2)})`, 1 + .2 * z); }
       // le rotte
       for (const a of this.arcs) this.drawArc(a);
       // le mete con il prezzo

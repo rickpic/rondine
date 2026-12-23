@@ -63,7 +63,8 @@
   const MONTHS_IT = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
   const TRIPS = { '4-8': ['4-8 notti', 4, 8], weekend: ['Un weekend', 1, 3], '2-4': ['2-4 notti', 2, 4], '6-8': ['Una settimana', 6, 8], '9-14': ['9-14 notti', 9, 14], '15-21': ['2-3 settimane', 15, 21], solo: ['Solo andata'] };
   let globe = null;
-  async function dots() { if (!S.dots) try { S.dots = await (await fetch('globe-dots.json')).json(); } catch { S.dots = []; } return S.dots; }
+  const door = () => (S.plan?.ground ? 'porta a porta' : 'dal decollo all\'atterraggio');
+  async function dots() { if (!S.dots) { const get = (f, d) => fetch(f).then((r) => r.json()).catch(() => d); [S.dots, S.lines] = await Promise.all([get('globe-dots.json', []), get('globe-lines.json', null)]); } return S.dots; }
   function whenPresets() {
     const m = new Date().getUTCMonth(), next = (k) => MONTHS_IT[(m + k) % 12];
     return ['Quando costa meno', 'Un weekend', `Un weekend a ${next(1)}`, `${next(1)[0].toUpperCase() + next(1).slice(1)}`, `${next(2)[0].toUpperCase() + next(2).slice(1)}`, 'Primavera', 'Estate', 'Pasqua', 'Natale'];
@@ -88,7 +89,7 @@
       </section>`;
     el.closest('main').classList.add('full');
     const canvas = $('#globe');
-    dots().then((d) => { if (!canvas.isConnected) return; globe = new Globe(canvas, { dots: d }); placeGlobe(); window.addEventListener('resize', placeGlobe); if (S.busy) globe.searching(true); else if (S.plan) showOnGlobe(); });
+    dots().then((d) => { if (!canvas.isConnected) return; globe = new Globe(canvas, { dots: d, lines: S.lines }); placeGlobe(); window.addEventListener('resize', placeGlobe); if (S.busy) globe.searching(true); else if (S.plan) showOnGlobe(); });
     $('#z-in').addEventListener('click', () => globe?.zoomBy(1.6)); $('#z-out').addEventListener('click', () => globe?.zoomBy(1 / 1.6)); $('#z-all').addEventListener('click', () => globe?.world());
     autocomplete($('#q-to'), $('#ac-list'));
     $('#q-when').addEventListener('change', (e) => { if (/weekend|wk\b|fine settimana/i.test(e.target.value)) $('#q-trip').value = 'weekend'; });
@@ -155,7 +156,7 @@
     const m = new Date().getUTCMonth(), mon = (k) => MONTHS_IT[(m + k) % 12];
     const ideas = [['Un weekend ovunque', { to: 'Ovunque', when: 'Un weekend', trip: 'weekend' }], [`Ovunque a ${mon(2)}`, { to: 'Ovunque', when: mon(2), trip: '4-8' }], ['L\'Asia quando costa meno', { to: 'Ovunque in Asia', when: 'Quando costa meno', trip: '9-14' }], [`Bangkok a ${mon(2)}`, { to: 'Bangkok', when: mon(2), trip: '9-14' }], ['New York in primavera', { to: 'New York', when: 'Primavera', trip: '6-8' }], [`Un weekend a Lisbona`, { to: 'Lisbona', when: 'Un weekend', trip: 'weekend' }], ['Tokyo quando costa meno', { to: 'Tokyo', when: 'Quando costa meno', trip: '9-14' }]];
     const hs = (S.hacks?.hacks || []).filter((h) => h.engine && !h.banned);
-    panel.innerHTML = `<div class="p-head"><h1>Dove andiamo?</h1><p class="sub">Da Roma, andata e ritorno, con bagaglio e treno per l'aeroporto già nel prezzo. Scrivi una meta o lascia Ovunque.</p></div>
+    panel.innerHTML = `<div class="p-head"><h1>Dove andiamo?</h1><p class="sub">Da Roma, andata e ritorno, con il bagaglio già nel prezzo. Scrivi una meta o lascia Ovunque.</p></div>
       ${S.stato?.demo ? `<p class="notice" style="margin:0 0 18px">Senza fonti collegate i prezzi sono sintetici, per provare. <a class="link" href="#/impostazioni">Collega le fonti</a></p>` : ''}
       <h2 class="p-sec">Idee</h2><div class="ideas">${ideas.map(([t], i) => `<button class="btn small" data-idea="${i}">${esc(t)}</button>`).join('')}</div>
       <h2 class="p-sec">Voli sorvegliati <a class="right link" href="#/vedetta">Apri la vedetta</a></h2>
@@ -217,12 +218,12 @@
     if (!r.candidates.length) { panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>`; return; }
     const c = r.candidates[S.sel] || r.candidates[0], first = c.out.tickets[0].legs[0], lastL = c.out.tickets.at(-1).legs.at(-1);
     panel.innerHTML = `${head}
-      <div class="answer-top"><div class="answer-fig">${eur(c.total)}</div><div class="what">${c.back ? 'andata e ritorno' : 'solo andata'}, porta a porta${c.nights != null ? `, ${c.nights} nott${c.nights === 1 ? 'e' : 'i'}` : ''}.<br>${esc(KIND2[c.kind] || c.kind)}${c.kind === 'altro-aeroporto' ? `: ${esc(city(c.from))}` : c.kind === 'fai-da-te' ? ` a ${esc(city(c.hub))}` : ''}.</div></div>
+      <div class="answer-top"><div class="answer-fig">${eur(c.total)}</div><div class="what">${c.back ? 'andata e ritorno' : 'solo andata'}${r.ground ? ', porta a porta' : ', bagaglio compreso'}${c.nights != null ? `, ${c.nights} nott${c.nights === 1 ? 'e' : 'i'}` : ''}.<br>${esc(KIND2[c.kind] || c.kind)}${c.kind === 'altro-aeroporto' ? `: ${esc(city(c.from))}` : c.kind === 'fai-da-te' ? ` a ${esc(city(c.hub))}` : ''}.</div></div>
       <p class="finding">${finding(r, c)}</p>
-      <h2 class="p-sec">Andata <span class="right">${esc(day(c.out.dep))} · ${hm(c.out.totalMin)} porta a porta</span></h2>${laneHTML(c.out, 'out')}${legsHTML(c.out, 'out', c)}
+      <h2 class="p-sec">Andata <span class="right">${esc(day(c.out.dep))} · ${hm(c.out.totalMin)} ${door()}</span></h2>${laneHTML(c.out, 'out')}${legsHTML(c.out, 'out', c)}
       ${c.back ? `<h2 class="p-sec">Ritorno <span class="right">${esc(day(c.back.unknown ? c.back.date + 'T12:00' : c.back.dep))}${c.back.unknown ? '' : ` · ${hm(c.back.totalMin)}`}</span></h2>${c.back.unknown ? `<p class="muted">Compreso nel biglietto di andata e ritorno: gli orari li scegli sul sito.</p>` : laneHTML(c.back, 'back') + legsHTML(c.back, 'back', c)}` : ''}
-      <ol class="legs"><li><span class="t"></span><span class="d"><b>Totale porta a porta</b></span><span class="e"><b>${eur(c.total)}</b></span></li></ol>
-      <div class="lane-key"><span><i style="background:var(--accent)"></i>In volo</span><span><i style="background:#9a9a9e"></i>Treno o bus</span><span><i style="background:var(--raised)"></i>Aeroporto e scali</span></div>
+      <ol class="legs"><li><span class="t"></span><span class="d"><b>Totale</b></span><span class="e"><b>${eur(c.total)}</b></span></li></ol>
+      <div class="lane-key"><span><i style="background:var(--accent)"></i>In volo</span>${r.ground ? '<span><i style="background:#9a9a9e"></i>Treno o bus</span>' : ''}<span><i style="background:var(--raised)"></i>Aeroporto e scali</span></div>
       <div class="pills" style="margin-top:16px">${c.hacks.map((h) => `<span class="pill">${esc(hackName(h))}</span>`).join('')}</div>
       ${c.notes.length ? `<ul class="steps" style="margin-top:14px">${c.notes.map((n) => `<li class="done">${esc(n)}</li>`).join('')}</ul>` : ''}
       <div class="answer-actions"><button class="btn primary" id="watch-it">Sorveglia il prezzo</button><a class="link" href="${esc(first.link || c.out.tickets[0].link || gfLink(first.from, lastL.to, c.dep.slice(0, 10)))}" target="_blank" rel="noopener">Google Flights</a><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
@@ -252,11 +253,11 @@
     const tripTxt = r.trip.oneWay ? 'solo andata' : r.trip.weekend ? 'partenza gio-sab, ritorno dom o lun' : `${r.trip.nightsMin}-${r.trip.nightsMax} notti`;
     const sel = r.results[S.xsel || 0];
     panel.innerHTML = `<div class="p-head"><h1>Ovunque</h1><p class="sub">${esc(r.period.label)} · ${esc(tripTxt)} · ${r.tried} mete provate${r.demo ? ' · prezzi dimostrativi' : ''}</p></div>
-      ${sel ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${esc(dayShort(sel.out.date))}${sel.back ? ` → ${esc(dayShort(sel.back.date))}, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''} · stimato con bagaglio e treno</div></div>
+      ${sel ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${esc(dayShort(sel.out.date))}${sel.back ? ` → ${esc(dayShort(sel.back.date))}, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''} · ${r.ground ? 'stimato con bagaglio e treno' : 'stimato con il bagaglio'}</div></div>
       <div class="answer-actions" style="margin-top:14px"><button class="btn primary" id="x-go">Vedi come arrivarci</button><span class="saved">poi provo i trucchi su quelle date</span></div>` : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
       <h2 class="p-sec">Le mete, dalla più economica</h2>
       <div class="sols">${r.results.map((x, i) => `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)} · ${esc(dayShort(x.out.date))}${x.back ? ` → ${esc(dayShort(x.back.date))}` : ''} · ${esc(x.out.carriers.slice(0, 2).join(' + ') || '—')}${x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${eur(x.total)}<small>voli ${eur(x.price)}</small></span></button>`).join('')}</div>
-      <p class="faint" style="font-size:12px;margin:10px 0 0">Il totale stima il bagaglio e il treno per Fiumicino o Ciampino. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
+      <p class="faint" style="font-size:12px;margin:10px 0 0">Il totale stima il bagaglio${r.ground ? ' e il treno per Fiumicino o Ciampino' : ''}. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
     for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); const x = r.results[S.xsel]; globe?.fly([[r.home.lon, r.home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [r.home.lon, r.home.lat]] : null, label: `${x.name} ${eur(x.total)}` }); });
     $('#x-go')?.addEventListener('click', () => {
       const x = r.results[S.xsel || 0], q = { ...readQ(), to: x.code === x.name ? x.name : x.code };
@@ -397,7 +398,7 @@
   const MEMBER_HUE = ['#d4ff1f', '#f5f5f7', '#9a9a9e', '#c8c8cc', '#6e6e73'];
   const titleCase = (s) => s.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   function councilOptions() {
-    const r = S.plan, opts = r.candidates.slice(0, 3).map((c) => ({ label: c.id, text: `${c.text}. Totale porta a porta ${c.total} €, ${Math.round(c.totalMin / 6) / 10} ore${c.risk ? `, rischio di perdere la coincidenza ${(c.risk.p * 100).toFixed(1)}%` : ''}. Trucchi: ${c.hacks.map(hackName).join(', ') || 'nessuno'}.` }));
+    const r = S.plan, opts = r.candidates.slice(0, 3).map((c) => ({ label: c.id, text: `${c.text}. Totale ${c.total} €, ${Math.round(c.totalMin / 6) / 10} ore${c.risk ? `, rischio di perdere la coincidenza ${(c.risk.p * 100).toFixed(1)}%` : ''}. Trucchi: ${c.hacks.map(hackName).join(', ') || 'nessuno'}.` }));
     opts.push({ label: 'aspetta', text: 'Non comprare niente adesso: metti il volo sotto sorveglianza e aspetta un prezzo migliore.' });
     const problem = `Voglio andare da Roma a ${r.place.name}, partenza tra il ${r.query.start} e il ${r.query.end}${r.query.stay ? `, ritorno dopo ${r.query.stay} giorni` : ', solo andata'}. Bagaglio: ${r.query.bag}. Devo scegliere come andarci e se comprare adesso o aspettare.${r.demo ? ' (I prezzi sono del mondo dimostrativo.)' : ''}`;
     return { problem, options: opts };
@@ -541,6 +542,7 @@
           <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end"><span class="saved" id="m-keys" role="status"></span><button class="btn primary" type="submit">Salva le chiavi</button></div></form></div>
       <div class="set"><div class="lab"><h2>Il tuo modo di viaggiare</h2><p>Il bagaglio entra in ogni prezzo. Il valore di un'ora decide quanto pesa il tempo: con 10 €, una soluzione 5 ore più lunga deve costare almeno 50 € in meno per passare davanti.</p></div>
         <form class="panel" id="f-trip"><label class="f">Bagaglio di solito<div class="seg" role="group" aria-label="Bagaglio">${['zaino', 'trolley', 'stiva'].map((b) => `<button type="button" data-bag="${b}" aria-pressed="${b === s.bag}">${b === 'zaino' ? 'Solo zaino' : b === 'trolley' ? 'Trolley' : 'Valigia in stiva'}</button>`).join('')}</div></label>
+          <label class="toggle"><input type="checkbox" name="groundTransport" ${s.groundTransport ? 'checked' : ''}> Conta il treno o il bus fino all'aeroporto</label>
           <label class="f">Valore di un'ora di viaggio (€)<input class="input" type="number" name="hourValue" min="0" max="200" value="${esc(s.hourValue)}" style="max-width:160px"></label>
           <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end"><span class="saved" id="m-trip" role="status"></span><button class="btn primary" type="submit">Salva</button></div></form></div>
       <div class="set"><div class="lab"><h2>Ricerche Google</h2><p>SerpApi conta ogni ricerca. Rondine si ferma al tetto del mese e passa alle altre fonti.</p></div>
@@ -561,7 +563,7 @@
     $('#f-keys').addEventListener('submit', (e) => { e.preventDefault(); const keys = {}; for (const [id] of KEYS) { const v = e.target[id].value.trim(); if (v) keys[id] = v; } if (!Object.keys(keys).length) return saved('#m-keys', 'Nessuna chiave nuova'); save({ keys }, '#m-keys', true); });
     for (const b of $$('[data-clear]', el)) b.addEventListener('click', () => { if (confirm('Scollegare questa fonte? La chiave viene cancellata da questo Mac.')) save({ keys: { [b.dataset.clear]: '' } }, '#m-keys', true); });
     const trip = $('#f-trip'); for (const b of $$('[data-bag]', trip)) b.addEventListener('click', () => { for (const x of $$('[data-bag]', trip)) x.setAttribute('aria-pressed', x === b); });
-    trip.addEventListener('submit', (e) => { e.preventDefault(); save({ bag: $('[data-bag][aria-pressed="true"]', trip).dataset.bag, hourValue: e.target.hourValue.value }, '#m-trip'); });
+    trip.addEventListener('submit', (e) => { e.preventDefault(); save({ bag: $('[data-bag][aria-pressed="true"]', trip).dataset.bag, hourValue: e.target.hourValue.value, groundTransport: e.target.groundTransport.checked }, '#m-trip'); });
     $('#f-quota').addEventListener('submit', (e) => { e.preventDefault(); save({ maxSerpPerMonth: e.target.maxSerpPerMonth.value }, '#m-quota'); });
     $('#f-council').addEventListener('submit', (e) => { e.preventDefault(); const ms = $$('input[name=m]:checked', e.target).map((x) => x.value); if (ms.length < 3 || ms.length > 5) return saved('#m-council', 'Scegline da tre a cinque'); save({ councilMembers: ms }, '#m-council'); });
     $('#f-notify').addEventListener('submit', (e) => { e.preventDefault(); save({ notify: e.target.notify.checked }, '#m-notify'); });

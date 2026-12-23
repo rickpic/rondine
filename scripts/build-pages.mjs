@@ -22,7 +22,11 @@ fs.writeFileSync(path.join(OUT, 'static', 'reti.json'), JSON.stringify(reti));
 let html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const map = { imports: { './lib/store.mjs': './static/store.mjs', './public/neural.mjs': './neural.mjs', 'node:worker_threads': './static/node-shim.mjs', 'node:child_process': './static/node-shim.mjs' } };
 html = html.replace('<script src="app.js"></script>', `<script type="importmap">${JSON.stringify(map)}</script>\n<script type="module" src="static/boot.mjs"></script>`);
-html = html.replace('<link rel="stylesheet" href="styles.css">', '<link rel="stylesheet" href="styles.css">\n<meta name="robots" content="noindex">');
+// ogni pubblicazione ha la sua versione, così il browser non tiene i file vecchi in memoria
+const V = Date.now().toString(36);
+html = html.replace('<link rel="stylesheet" href="styles.css">', `<link rel="stylesheet" href="styles.css?v=${V}">\n<meta name="robots" content="noindex">`)
+  .replace('<script src="charts.js"></script>', `<script src="charts.js?v=${V}"></script>`).replace('<script src="globe.js"></script>', `<script src="globe.js?v=${V}"></script>`)
+  .replace('src="static/boot.mjs"', `src="static/boot.mjs?v=${V}"`);
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 console.log('docs/ pronta:', fs.readdirSync(OUT).join(' '), `· reti in ${reti.seconds} s`);

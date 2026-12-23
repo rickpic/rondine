@@ -1,0 +1,136 @@
+// Rondine — le fonti dei prezzi.
+// Una sola porta per il resto del sito. Sceglie la fonte giusta per ogni domanda:
+//   esplorare (molte ricerche, mesi interi, molti hub): Aviasales in cache, gratis;
+//   confermare (le poche soluzioni finali): Google Flights via SerpApi, poi Duffel;
+//   storico per la vedetta: lo storico di Google, più tutto quello che abbiamo già visto.
+// Se non c'è nessuna chiave, risponde il mondo dimostrativo, e lo dice. I prezzi veri non si mescolano mai con quelli finti.
+// Ogni prezzo vero visto finisce in osservazioni.jsonl con il giorno in cui è stato visto.
+'use strict';
+import * as world from '../world.mjs';
+import * as serp from './serpapi.mjs';
+import * as tp from './travelpayouts.mjs';
+import * as duffel from './duffel.mjs';
+import * as kiwi from './kiwi.mjs';
+import * as sky from './skyscanner.mjs';
+import { settings, cacheGet, cacheSet, appendObservations, quota, useQuota, readObservations, log } from '../store.mjs';
+import { BY_IATA, HOME, AIRPORTS, METROS } from '../airports.mjs';
+
+const H = 36e5;
+export const SOURCES = {
+  google: { name: 'Google Flights (SerpApi)', live: true, url: 'https://serpapi.com/google-flights-api', key: 'serpapi', note: 'prezzi dal vivo e storico del prezzo; piano gratuito con poche ricerche al mese' },
+  aviasales: { name: 'Aviasales (Travelpayouts)', live: false, url: 'https://www.travelpayouts.com', key: 'travelpayouts', note: 'prezzi trovati nelle ultime 48 ore, gratis: per esplorare mesi e hub' },
+  kiwi: { name: 'Kiwi.com (Tequila)', live: true, url: 'https://tequila.kiwi.com', key: 'kiwi', partner: true, note: 'combina compagnie diverse (scalo fai da te) e cerca anche ovunque; chiave solo per partner' },
+  skyscanner: { name: 'Skyscanner (Partners API)', live: true, url: 'https://developers.skyscanner.net', key: 'skyscanner', partner: true, note: 'prezzi dal vivo di compagnie e agenzie e prezzi indicativi verso ovunque; chiave solo per partner' },
+  duffel: { name: 'Duffel', live: true, url: 'https://duffel.com', key: 'duffel', note: 'offerte prenotabili via NDC e GDS; cercare è gratis' },
+  demo: { name: 'Mondo dimostrativo', live: false, note: 'prezzi sintetici per provare il sito: non sono prezzi reali' },
+};
+export function status() {
+  const s = settings(), k = s.keys;
+  const real = !!(k.serpapi || k.travelpayouts || k.duffel || k.kiwi || k.skyscanner);
+  return { demo: !real, sources: Object.entries(SOURCES).map(([id, v]) => ({ id, ...v, configured: id === 'demo' ? !real : !!k[v.key], used: id === 'google' ? quota('serpapi') : undefined, cap: id === 'google' ? s.maxSerpPerMonth : undefined })) };
+}
+export const isDemo = () => status().demo;
+const today = () => new Date().toISOString().slice(0, 10);
+// un gruppo cittadino (ROM, LON, TYO) diventa la lista dei suoi aeroporti
+export const expand = (c) => (METROS[c] ? AIRPORTS.filter((a) => a.metro === c).map((a) => a.iata) : [c]);
+function demoSearch(from, to, date) {
+  const out = []; for (const a of expand(from)) for (const b of expand(to)) out.push(...world.search(a, b, date));
+  return out.sort((x, y) => x.price - y.price);
+}
+// andata e ritorno con lo stesso biglietto, nel mondo dimostrativo: solo le compagnie tradizionali lo scontano
+function demoRound(from, to, date, ret) {
+  const outs = demoSearch(from, to, date).slice(0, 10), backs = demoSearch(to, from, ret).slice(0, 12), res = [];
+  for (const o of outs) {
+    if (o.ctype === 'lc' || o.ctype === 'lh') continue;
+    const b = backs.find((x) => x.ctype !== 'lc' && x.carriers.some((c) => o.carriers.includes(c))); if (!b) continue;
+    const f = o.durationMin > 300 ? .8 : .92;
+    res.push({ ...o, id: o.id + '-ar', price: Math.round((o.price + b.price) * f), backLegs: b.legs, backStops: b.stops, backDurationMin: b.durationMin, backCarriers: b.carriers, roundTrip: true });
+  }
+  return res.sort((a, b) => a.price - b.price);
+}
+function demoCalendar(from, to, start, end) {
+  const per = []; for (const a of expand(from)) for (const b of expand(to)) per.push(world.calendar(a, b, start, end));
+  return per[0].map((d, i) => per.reduce((best, cal) => (cal[i].price != null && (best.price == null || cal[i].price < best.price) ? cal[i] : best), d));
+}
+function demoHistory(from, to, date, days) {
+  const per = []; for (const a of expand(from)) for (const b of expand(to)) per.push(world.history(a, b, date, days));
+  const by = new Map(); for (const h of per.flat()) { const c = by.get(h.seen); if (!c || h.price < c.price) by.set(h.seen, h); }
+  return [...by.values()].sort((a, b) => (a.seen < b.seen ? -1 : 1));
+}
+
+function remember(items, q) {
+  const seen = today(), rows = [];
+  for (const it of items) if (it.source !== 'demo' && it.source !== 'duffel-prova') rows.push({ seen, dep: it.legs[0]?.dep?.slice(0, 10) || q.date, from: it.legs[0]?.from || q.from, to: it.legs.at(-1)?.to || q.to, price: it.price, stops: it.stops, durationMin: it.durationMin, carriers: it.carriers, ctype: it.ctype, self: false, oneWay: !it.roundTrip, source: it.source });
+  appendObservations(rows);
+}
+
+// Una ricerca su una data. mode: 'explore' | 'confirm'. Ritorna { items, source, demo, insights? }
+export async function search({ from, to, date, ret = null, mode = 'explore' }) {
+  const s = settings(), k = s.keys;
+  if (isDemo()) return { items: (ret ? demoRound(from, to, date, ret) : demoSearch(from, to, date)).slice(0, 10), source: 'demo', demo: true };
+  const ck = `s|${from}|${to}|${date}|${ret}|${mode}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
+  const order = mode === 'confirm' ? ['google', 'skyscanner', 'kiwi', 'duffel', 'aviasales'] : ['aviasales', 'kiwi', 'skyscanner', 'google', 'duffel'];
+  const errors = [];
+  for (const src of order) {
+    try {
+      let res = null;
+      if (src === 'google' && k.serpapi && quota('serpapi') < s.maxSerpPerMonth) { useQuota('serpapi'); const r = await serp.search(k.serpapi, { from: expand(from), to: expand(to), date, ret }); res = { items: r.items, insights: r.insights, source: 'google' }; if (r.insights?.history?.length && !ret) appendObservations(r.insights.history.map((h) => ({ seen: h.seen, dep: date, from, to, price: h.price, stops: null, carriers: [], ctype: null, self: false, oneWay: true, source: 'google-storico' }))); }
+      else if (src === 'kiwi' && k.kiwi) res = { items: await kiwi.search(k.kiwi, { from: expand(from), to: expand(to), date, ret }), source: 'kiwi' };
+      else if (src === 'skyscanner' && k.skyscanner) res = { items: await sky.search(k.skyscanner, { from, to, date, ret }), source: 'skyscanner' };
+      else if (src === 'duffel' && k.duffel) res = { items: await duffel.search(k.duffel, { from, to, date, ret }), source: 'duffel' };
+      else if (src === 'aviasales' && k.travelpayouts) res = { items: (await tp.prices(k.travelpayouts, { from, to, when: date, ret })).filter((x) => x.legs[0].dep.startsWith(date)), source: 'aviasales' };
+      if (!res) continue;
+      res.items.sort((a, b) => a.price - b.price); res.demo = false;
+      remember(res.items, { from, to, date }); cacheSet(ck, res);
+      if (res.items.length || src === order.at(-1)) return res;
+    } catch (e) { errors.push(e.message); log('fonte', src, 'errore:', e.message); }
+  }
+  return { items: [], source: null, demo: false, errors };
+}
+
+// Il prezzo più basso di ogni giorno in un intervallo (per il calendario e per scegliere le date).
+export async function calendar({ from, to, start, end }) {
+  if (isDemo()) return { days: demoCalendar(from, to, start, end), source: 'demo', demo: true };
+  const k = settings().keys, ck = `c|${from}|${to}|${start}|${end}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
+  const days = new Map();
+  if (k.travelpayouts) {
+    const months = new Set(); for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) months.add(d.toISOString().slice(0, 7));
+    for (const m of months) {
+      try {
+        const items = await tp.prices(k.travelpayouts, { from, to, when: m, limit: 1000 }); remember(items, { from, to });
+        for (const it of items) { const d = it.legs[0].dep.slice(0, 10); if (d < start || d > end) continue; const cur = days.get(d); if (!cur || it.price < cur.price) days.set(d, { date: d, price: it.price, stops: it.stops, carriers: it.carriers, source: 'aviasales' }); }
+      } catch (e) { log('calendario', e.message); }
+    }
+  }
+  // quello che non sappiamo dalla cache lo prendiamo da ciò che abbiamo già visto
+  for (const o of readObservations()) if (o.from === from && o.to === to && o.dep >= start && o.dep <= end && o.oneWay !== false) { const cur = days.get(o.dep); if (!cur) days.set(o.dep, { date: o.dep, price: o.price, stops: o.stops, carriers: o.carriers || [], source: o.source + ' (visto il ' + o.seen + ')' }); }
+  const out = []; for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const s = d.toISOString().slice(0, 10); out.push(days.get(s) || { date: s, price: null }); }
+  const res = { days: out, source: k.travelpayouts ? 'aviasales' : 'osservazioni', demo: false };
+  cacheSet(ck, res); return res;
+}
+
+// Lo storico del prezzo più basso di un volo, giorno per giorno: il pane della vedetta.
+export function historyOf({ from, to, date, days = 120 }) {
+  if (isDemo()) return { hist: demoHistory(from, to, date, days), source: 'demo', demo: true };
+  const byDay = new Map();
+  for (const o of readObservations()) {
+    if (o.dep !== date || o.oneWay === false) continue;
+    const okFrom = expand(from).includes(o.from) || o.from === from, okTo = expand(to).includes(o.to) || o.to === to;
+    if (!okFrom || !okTo) continue;
+    const cur = byDay.get(o.seen); if (!cur || o.price < cur.price) byDay.set(o.seen, { seen: o.seen, price: o.price, stops: o.stops, carriers: o.carriers || [], source: o.source });
+  }
+  return { hist: [...byDay.values()].sort((a, b) => (a.seen < b.seen ? -1 : 1)), source: 'osservazioni', demo: false };
+}
+
+// Da Roma verso ovunque: il prezzo più basso di sola andata per ogni meta, in una finestra di date.
+// Nel mondo dimostrativo risponde null (il motore prova le mete una per una). [{ to, date, price, stops, carriers, source }]
+export async function anywhere({ from = 'ROM', start, end }) {
+  if (isDemo()) return null;
+  const k = settings().keys, ck = `a|${from}|${start}|${end}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
+  const best = new Map(), add = (x) => { if (!x?.to || !x.price || x.date < start || x.date > end) return; const cur = best.get(x.to); if (!cur || x.price < cur.price) best.set(x.to, x); };
+  const months = new Set(); for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) months.add(d.toISOString().slice(0, 7));
+  if (k.travelpayouts) for (const m of months) try { (await tp.anywhere(k.travelpayouts, { from, when: m })).forEach(add); } catch (e) { log('ovunque aviasales', e.message); }
+  if (k.skyscanner) for (const m of months) try { (await sky.anywhere(k.skyscanner, { from, month: m })).forEach(add); } catch (e) { log('ovunque skyscanner', e.message); }
+  if (k.kiwi) try { (await kiwi.search(k.kiwi, { from: expand(from), date: start, dateTo: end, limit: 200 })).forEach((it) => add({ to: it.legs.at(-1).to, date: it.legs[0].dep.slice(0, 10), price: it.price, stops: it.stops, carriers: it.carriers, source: 'kiwi' })); } catch (e) { log('ovunque kiwi', e.message); }
+  const out = [...best.values()]; cacheSet(ck, out); return out;
+}

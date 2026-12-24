@@ -116,11 +116,13 @@ export const CARRIERS = {
   XY: ['Flynas', 'lc'], F3: ['flyadeal', 'lc'], OV: ['SalamAir', 'lc'], QP: ['Akasa Air', 'lc'], IX: ['Air India Express', 'lc'], SG: ['SpiceJet', 'lc'], GE: ['LIFT', 'lc'], SM: ['Air Cairo', 'lc'], JM: ['Jambojet', 'lc'],
   // dall'elenco delle compagnie: di linea e leisure
   '4Y': ['Discover Airlines', 'fs'], SN: ['Brussels Airlines', 'fs'], DE: ['Condor', 'fs'], X3: ['TUI fly', 'lc'], EN: ['Air Dolomiti', 'fs'], AS: ['Alaska Airlines', 'fs'], WS: ['WestJet', 'fs'],
+  // codici visti nei dati di Aviasales da Roma
+  W4: ['Wizz Air', 'lc'], W9: ['Wizz Air', 'lc'], '5W': ['Wizz Air', 'lc'], VF: ['AJet', 'lc'], D8: ['Norwegian', 'lc'], JU: ['Air Serbia', 'fs'], '3U': ['Sichuan Airlines', 'fs'], HU: ['Hainan Airlines', 'fs'],
   AD: ['Azul', 'fs'], LY: ['El Al', 'fs'], SA: ['South African Airways', 'fs'], BR: ['EVA Air', 'fs'], CI: ['China Airlines', 'fs'],
 };
 // i siti ufficiali delle compagnie, per il link "Sito della compagnia"
 export const AIRLINE_SITES = {
-  FR: 'ryanair.com', U2: 'easyjet.com', W6: 'wizzair.com', VY: 'vueling.com', V7: 'volotea.com', HV: 'transavia.com', TO: 'transavia.com', EW: 'eurowings.com', I2: 'iberiaexpress.com', DY: 'norwegian.com', LS: 'jet2.com', XZ: 'aeroitalia.com',
+  FR: 'ryanair.com', U2: 'easyjet.com', W6: 'wizzair.com', W4: 'wizzair.com', W9: 'wizzair.com', '5W': 'wizzair.com', VF: 'ajet.com', VY: 'vueling.com', V7: 'volotea.com', HV: 'transavia.com', TO: 'transavia.com', EW: 'eurowings.com', I2: 'iberiaexpress.com', DY: 'norwegian.com', LS: 'jet2.com', XZ: 'aeroitalia.com',
   LV: 'flylevel.com', N0: 'flynorse.com', PC: 'flypgs.com', XQ: 'sunexpress.com', OG: 'flyplay.com', '5F': 'flyone.eu', BF: 'frenchbee.com',
   WN: 'southwest.com', F9: 'flyfrontier.com', G4: 'allegiantair.com', SY: 'suncountry.com', NK: 'spirit.com', B6: 'jetblue.com', RV: 'aircanada.com', JA: 'jetsmart.com', H2: 'skyairline.com', G3: 'voegol.com.br', P5: 'wingo.com',
   AK: 'airasia.com', FD: 'airasia.com', D7: 'airasia.com', TR: 'flyscoot.com', '6E': 'goindigo.in', JQ: 'jetstar.com', UO: 'hkexpress.com', MM: 'flypeach.com', ZG: 'zipair.net', '9C': 'ch.com', VJ: 'vietjetair.com', '5J': 'cebupacificair.com',
@@ -138,7 +140,7 @@ export const carrierType = (c) => CARRIERS[c]?.[1] || 'fs';
 // Bagaglio per tratta, in euro, comprato online in anticipo: stime prudenti.
 // zaino = solo sotto il sedile; trolley = 10 kg in cabina; stiva = 20–23 kg.
 export function bagCost(carrier, bag, longHaul) {
-  const t = carrierType(carrier);
+  const t = CARRIERS[carrier] ? carrierType(carrier) : longHaul ? 'fs' : 'lc';
   if (bag === 'zaino') return 0;
   if (t === 'lc') return bag === 'trolley' ? 24 : 38;
   if (t === 'lh') return bag === 'trolley' ? 0 : 60;

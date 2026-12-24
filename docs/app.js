@@ -167,6 +167,7 @@
           <div class="sf-field sf-nights"><label for="q-nights">Notti <b id="q-nights-v">${esc(nightsTxt(q.nights, q.flex))}</b></label><input type="range" id="q-nights" min="1" max="30" step="1" value="${esc(q.nights)}" data-flex="${esc(q.flex)}" aria-valuetext="${esc(nightsTxt(q.nights, q.flex))}"></div>
           <div class="sf-field"><label for="q-bag">Bagaglio</label><select id="q-bag">${[['zaino', 'Solo zaino'], ['trolley', 'Trolley'], ['stiva', 'Valigia in stiva']].map(([k, v]) => `<option value="${k}" ${k === q.bag ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
           <label class="sf-check"><input type="checkbox" id="q-self" ${q.self !== false ? 'checked' : ''}> Scali fai da te</label>
+          <label class="sf-check"><input type="checkbox" id="q-land" ${q.land ? 'checked' : ''}> Treno e FlixBus</label>
           <button class="btn primary" type="submit" id="go">Cerca</button>
           <div class="multi" id="multi" hidden>
             <ol class="stops" id="stops"></ol>
@@ -254,7 +255,7 @@
   function placeGlobe() { if (!globe || !$('#panel')) return; const wide = innerWidth > 1100; globe.setInset(wide ? $('#panel').offsetWidth + 32 : 0, 0); }
   function readQ() {
     const w = $('#q-when');
-    return { from: $('#q-from').value.trim() || 'Roma', to: $('#q-to').value.trim(), when: w.value.trim() || 'Quando costa meno', start: w.dataset.start || null, end: w.dataset.end || null, trip: $('#q-trip').value, nights: +$('#q-nights').value || 6, flex: +$('#q-nights').dataset.flex || 1, bag: $('#q-bag').value, self: $('#q-self').checked, stops: $('#q-trip').value === 'multi' ? readStops().filter((x) => x.to) : [], back: $('#q-back').checked };
+    return { from: $('#q-from').value.trim() || 'Roma', to: $('#q-to').value.trim(), when: w.value.trim() || 'Quando costa meno', start: w.dataset.start || null, end: w.dataset.end || null, trip: $('#q-trip').value, nights: +$('#q-nights').value || 6, flex: +$('#q-nights').dataset.flex || 1, bag: $('#q-bag').value, self: $('#q-self').checked, land: $('#q-land').checked, stops: $('#q-trip').value === 'multi' ? readStops().filter((x) => x.to) : [], back: $('#q-back').checked };
   }
   function autocomplete(input, list, { cities = false } = {}) {
     let items = [], at = -1, t;
@@ -433,6 +434,22 @@
     return `<section class="p-block"><h2 class="p-sec">I trucchi per questa rotta <span class="right">cosa provare per spendere meno</span></h2><ul class="hk">${ts.map((t) => `<li><b>${esc(t.name)}</b><span>${esc(t.how)}</span>${t.study && local ? `<a class="link study" href="#/chiedi?testo=${encodeURIComponent(t.study)}">Fammelo studiare</a>` : ''}</li>`).join('')}</ul></section>`;
   }
   const KIND2 = { 'biglietto-unico': 'Un biglietto per tratta', 'altro-aeroporto': 'Parti da un altro aeroporto', 'fai-da-te': 'Scalo fai da te', 'andata-ritorno': 'Andata e ritorno, un biglietto solo' };
+  // via terra: treno e FlixBus da Roma, solo con la spunta. Niente prezzi inventati: durate indicative e link.
+  const LAND = window.RondineLand;
+  const landOn = (r) => !!(S.q?.land && LAND && LAND.fromRome(r.home));
+  function landHTML(code, name) {
+    const l = LAND.forPlace(code, name); if (!l) return '';
+    return `<section class="p-block land"><h2 class="p-sec">Anche in treno o in FlixBus</h2><ul class="land-list">
+      ${l.train ? `<li><span><b>Treno</b> · circa ${hm(l.train)} da Roma Termini</span><span class="lk"><a class="link" href="https://www.trenitalia.com/" target="_blank" rel="noopener">Trenitalia</a><a class="link" href="https://www.italotreno.com/" target="_blank" rel="noopener">Italo</a></span></li>` : ''}
+      ${l.flix ? `<li><span><b>FlixBus</b> · c'è la linea da Roma</span><span class="lk"><a class="link" href="${esc(l.flix)}" target="_blank" rel="noopener">Orari e prezzi su FlixBus</a></span></li>` : ''}
+      <li><span>Treni e bus insieme, con gli orari</span><span class="lk"><a class="link" href="${esc(l.maps)}" target="_blank" rel="noopener">Google Maps</a></span></li></ul>
+      <p class="faint" style="font-size:12px;margin:8px 0 0">${l.train ? 'La durata è quella del treno più veloce di solito. ' : ''}Prezzi e orari li vedi sui siti: qui non li stimo.</p></section>`;
+  }
+  function nearHTML() {
+    const rows = LAND.near();
+    return `<h2 class="p-sec">Vicine, in treno o in FlixBus <span class="right">${rows.length}</span></h2><p class="faint" style="font-size:12px;margin:0 0 8px">Sotto i 350 km non si vola: si va via terra. Le più veloci prima.</p>
+      <ul class="land-list near">${rows.map((x) => `<li><span><b>${esc(x.name)}</b>${x.train ? ` · treno circa ${hm(x.train)}` : ' · in bus'}</span><span class="lk">${x.train ? `<a class="link" href="https://www.trenitalia.com/" target="_blank" rel="noopener">Trenitalia</a>` : ''}${x.flix ? `<a class="link" href="${esc(x.flix)}" target="_blank" rel="noopener">FlixBus</a>` : ''}<a class="link" href="${esc(x.maps)}" target="_blank" rel="noopener">Orari</a></span></li>`).join('')}</ul>`;
+  }
   function renderPlan() {
     const r = S.plan, panel = $('#panel'); if (!panel || !r) return;
     const tripTxt = r.trip?.oneWay ? 'solo andata' : r.trip?.weekend ? 'un weekend' : `${r.trip?.nightsMin}-${r.trip?.nightsMax} notti`;
@@ -441,7 +458,7 @@
       const ro = S.stato?.raccolta?.origin;
       if (r.source === 'raccolta' && ro && r.home?.code !== ro.code) { panel.innerHTML = head + `<p class="muted">La raccolta giornaliera del tuo Claude parte da ${esc(ro.name)}: da ${esc(r.home?.name || '')} qui non ci sono prezzi veri. Per partire da un'altra città avvia Rondine sul Mac.</p><div class="ideas"><button class="btn small" id="use-origin">Parti da ${esc(ro.name)}</button></div>`; $('#use-origin').addEventListener('click', () => { $('#q-from').value = ro.name; runSearch(); }); return; }
       if (r.source === 'raccolta') { const local = !S.stato?.online, ready = local && S.stato?.claudeWeb?.ok; panel.innerHTML = head + `<p class="muted">${esc(r.place.name)} non è ancora studiata, o non ha prezzi in questo periodo.${local ? ` Chiedi a Claude in chat: «studia i voli per ${esc(r.place.name)}». Il sito si aggiorna da solo quando ha finito.` : ''}</p>${ready ? `<div class="ideas"><button class="btn small" id="force-claude">Fai cercare al tuo Claude adesso</button></div><p class="faint" style="font-size:12px">Usa il tuo piano Claude: uno o due minuti.</p>` : ''}${compareLinks(r.home?.code === 'ROM' ? 'FCO' : r.home?.code || 'FCO', r.place.airports?.[0] || r.place.code, null, null, null, 'Controlla da te su')}${tricksHTML(r)}${(r.collected || []).length ? '<p class="muted">Le mete studiate:</p>' : ''}<div class="ideas">${(r.collected || []).map((m) => `<button class="btn small" data-meta="${esc(m.code)}">${esc(m.name)}</button>`).join('')}</div>`; for (const b of $$('[data-meta]', panel)) b.addEventListener('click', () => { $('#q-to').value = b.textContent; runSearch({ ...readQ(), to: b.dataset.meta }); }); $('#force-claude')?.addEventListener('click', () => runSearch(S.q, { force: 'claude' })); return; }
-      panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>`; return;
+      panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>${landOn(r) ? landHTML(r.place.code, r.place.name) : ''}`; return;
     }
     const c = r.candidates[S.sel] || r.candidates[0], first = c.out.tickets[0].legs[0], lastL = c.out.tickets.at(-1).legs.at(-1);
     panel.innerHTML = `${head}
@@ -456,6 +473,7 @@
       ${bookingHTML(c)}
       <div class="answer-actions"><button class="btn small" id="watch-it">Sorveglia il prezzo</button><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
       ${compareHTML(c)}
+      ${landOn(r) ? landHTML(r.place.code, r.place.name) : ''}
       <section id="verdict" class="p-block"><h2 class="p-sec">Compro adesso o aspetto?</h2><span class="ph" style="height:40px"></span></section>
       <div class="compare"><span>Lo storico dei prezzi, da guardare tu</span><a class="link" href="https://www.faredetective.com/farehistory/" target="_blank" rel="noopener">FareDetective</a></div>
       <section class="p-block"><h2 class="p-sec">Quando partire <span class="right">${esc(dayShort(r.query.start))} – ${esc(dayShort(r.query.end))}</span></h2>${calendarHTML(r)}</section>
@@ -516,7 +534,9 @@
     panel.innerHTML = `${closeBtn()}<div class="p-head"><h1>Ovunque${r.area ? ' ' + esc(r.area.label) : ''}</h1><p class="sub">da ${esc(r.home?.name || 'Roma')} · ${esc(r.period.label)} · ${esc(tripTxt)} · ${r.tried} mete${r.by === 'claude' ? ' trovate' : ' provate'}</p></div>${sourceBanner(r)}
       ${sel ? exploreHero(r, sel) : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
       ${sel ? compareLinks(r.home?.code === 'ROM' ? 'FCO' : r.home?.code || 'FCO', sel.iata || sel.code, sel.out.date || null, sel.back?.date || null) : ''}
+      ${sel && landOn(r) ? landHTML(sel.code, sel.name) : ''}
       ${((hard, soft) => `${hard.length ? `<h2 class="p-sec">Le mete con un prezzo visto, dalla più economica</h2><div class="sols">${hard.map(([x, i]) => solRow(x, i)).join('')}</div>` : ''}${soft.length ? `<h2 class="p-sec">Solo un prezzo «da» <span class="right">${soft.length} mete</span></h2><p class="faint" style="font-size:12px;margin:0 0 8px">Prezzi minimi letti su pagine generiche, ${r.trip.oneWay ? 'senza data' : 'di sola andata o senza data'}: sono idee, non offerte.</p><div class="sols">${soft.map(([x, i]) => solRow(x, i)).join('')}</div>` : ''}`)(r.results.map((x, i) => [x, i]).filter(([x]) => firmRow(x)), r.results.map((x, i) => [x, i]).filter(([x]) => !firmRow(x) && !x.missing))}${((miss) => miss.length ? `<h2 class="p-sec">${r.area ? 'Le altre città della zona' : 'Capitali da vedere'} <span class="right">${miss.length}</span></h2><p class="faint" style="font-size:12px;margin:0 0 8px">Qui non ho ancora un prezzo: aprila e lo cerco. Le più vicine prima.</p><div class="sols">${miss.map(([x, i]) => solRow(x, i)).join('')}</div>` : '')(r.results.map((x, i) => [x, i]).filter(([x]) => x.missing))}
+      ${landOn(r) && (!r.area || ['europa', 'italia', 'mediterraneo'].includes(r.area.id)) ? nearHTML() : ''}
       <p class="faint" style="font-size:12px;margin:10px 0 0">I totali comprendono il bagaglio${r.ground ? ' e il treno per Fiumicino o Ciampino' : ''}. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
     for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); bindClose(); $('#panel').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); const x = r.results[S.xsel]; globe?.fly([[home.lon, home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [home.lon, home.lat]] : null, label: `${x.name}${x.missing ? '' : ' ' + (firmRow(x) ? eur(x.total) : 'da ' + eur(x.price))}` }); });
     $('#x-go')?.addEventListener('click', () => {

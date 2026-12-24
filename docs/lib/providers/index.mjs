@@ -156,14 +156,18 @@ export function historyOf({ from, to, date, days = 120 }) {
 
 // Da Roma verso ovunque: il prezzo più basso di sola andata per ogni meta, in una finestra di date.
 // Nel mondo dimostrativo risponde null (il motore prova le mete una per una). [{ to, date, price, stops, carriers, source }]
-export async function anywhere({ from = 'ROM', start, end }) {
+export async function anywhere({ from = 'ROM', start, end, roundTrip = false }) {
   if (isDemo()) return null;
   if (source() === 'raccolta') return (snap()?.anywhere?.rows || []).filter((x) => !x.date || (x.date >= start && x.date <= end)).map((x) => ({ to: x.code, date: x.date, price: x.price, stops: null, carriers: x.airline ? [x.airline] : [], source: x.source }));
-  const k = settings().keys, ck = `a|${from}|${start}|${end}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
+  const k = settings().keys, ck = `a|${from}|${start}|${end}${roundTrip ? '|ar' : ''}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
+  // andata e ritorno: si tengono tutti i biglietti (date diverse = notti diverse), uno per coppia di date
+  const trips = new Map(), keep = (x) => { if (!x?.to || !x.price || !x.returnDate || x.date < start || x.date > end) return; const key = `${x.to}|${x.date}|${x.returnDate}`; if (!trips.has(key) || trips.get(key).price > x.price) trips.set(key, x); };
+  if (roundTrip && k.travelpayouts) for (const m of months0(start, end)) try { (await tp.anywhere(k.travelpayouts, { from, when: m, roundTrip: true })).forEach(keep); } catch (e) { log('ovunque aviasales a/r', e.message); }
   const best = new Map(), add = (x) => { if (!x?.to || !x.price || x.date < start || x.date > end) return; const cur = best.get(x.to); if (!cur || x.price < cur.price) best.set(x.to, x); };
   const months = new Set(); for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) months.add(d.toISOString().slice(0, 7));
   if (k.travelpayouts) for (const m of months) try { (await tp.anywhere(k.travelpayouts, { from, when: m })).forEach(add); } catch (e) { log('ovunque aviasales', e.message); }
   if (k.skyscanner) for (const m of months) try { (await sky.anywhere(k.skyscanner, { from, month: m })).forEach(add); } catch (e) { log('ovunque skyscanner', e.message); }
   if (k.kiwi) try { (await kiwi.search(k.kiwi, { from: expand(from), date: start, dateTo: end, limit: 200 })).forEach((it) => add({ to: it.legs.at(-1).to, date: it.legs[0].dep.slice(0, 10), price: it.price, stops: it.stops, carriers: it.carriers, source: 'kiwi' })); } catch (e) { log('ovunque kiwi', e.message); }
-  const out = [...best.values()]; cacheSet(ck, out); return out;
+  const out = [...trips.values(), ...best.values()]; cacheSet(ck, out); return out;
 }
+function months0(start, end) { const ms = new Set(); for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) ms.add(d.toISOString().slice(0, 7)); return ms; }

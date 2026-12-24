@@ -490,7 +490,8 @@
   }
   function chatPane(p, rerender) {
     const off = !S.stato?.ai?.ok;
-    const starters = [S.plan ? `Conviene davvero la soluzione per ${S.plan.place.name}? Compro ora?` : 'Come arrivo a Bangkok a febbraio spendendo poco?', 'Qual è il mese migliore per andare a Tokyo in primavera?', 'Spiegami lo scalo fai da te e quanto rischio', 'Sorveglia il volo Roma-New York del 20 aprile'];
+    const lastName = S.plan?.place?.name || S.plan?.stops?.map((x) => x.name).join(' e ') || null;   // l'ultima ricerca: una meta, ovunque o più tappe
+    const starters = [lastName ? `Conviene davvero la soluzione per ${lastName}? Compro ora?` : S.plan?.kind === 'ovunque' ? 'Tra le mete che hai trovato, quale conviene davvero?' : 'Come arrivo a Bangkok a febbraio spendendo poco?', 'Qual è il mese migliore per andare a Tokyo in primavera?', 'Spiegami lo scalo fai da te e quanto rischio', 'Sorveglia il volo Roma-New York del 20 aprile'];
     p.innerHTML = `<div class="grid"><section class="card s12 chat">
       <div class="msgs" id="msgs" aria-live="polite">${off ? connectHTML() : S.chat.length ? '' : `<p class="muted" style="margin:0">Scrivi dove vuoi andare e quando, anche in modo vago. Claude cerca, confronta i trucchi e ti dice come e quando partire.</p>`}</div>
       <div>${!off && !S.chat.length ? `<div class="starters">${starters.map((s, i) => `<button class="btn small" data-s="${i}">${esc(s)}</button>`).join('')}</div>` : ''}
@@ -527,7 +528,7 @@
   function councilOptions() {
     const r = S.plan, opts = r.candidates.slice(0, 3).map((c) => ({ label: c.id, text: `${c.text}. Totale ${c.total} €, ${Math.round(c.totalMin / 6) / 10} ore${c.risk ? `, rischio di perdere la coincidenza ${(c.risk.p * 100).toFixed(1)}%` : ''}. Trucchi: ${c.hacks.map(hackName).join(', ') || 'nessuno'}.` }));
     opts.push({ label: 'aspetta', text: 'Non comprare niente adesso: metti il volo sotto sorveglianza e aspetta un prezzo migliore.' });
-    const problem = `Voglio andare da Roma a ${r.place.name}, partenza tra il ${r.query.start} e il ${r.query.end}${r.query.stay ? `, ritorno dopo ${r.query.stay} giorni` : ', solo andata'}. Bagaglio: ${r.query.bag}. Devo scegliere come andarci e se comprare adesso o aspettare.${r.demo ? ' (I prezzi sono del mondo dimostrativo.)' : ''}`;
+    const problem = `Voglio andare da ${r.home?.name || 'Roma'} a ${r.place.name}, partenza tra il ${r.query.start} e il ${r.query.end}${r.trip?.oneWay ? ', solo andata' : r.trip?.weekend ? ', un weekend' : `, andata e ritorno con ${r.trip?.nightsMin}-${r.trip?.nightsMax} notti`}. Bagaglio: ${r.query.bag}. Devo scegliere come andarci e se comprare adesso o aspettare.${r.demo ? ' (I prezzi sono inventati, per provare.)' : ' (Prezzi veri, con la loro fonte.)'}`;
     return { problem, options: opts };
   }
   function councilPane(p, rerender) {
@@ -537,11 +538,11 @@
         ${members.map((m, i) => `<div class="member"><span class="avatar" style="background:${MEMBER_HUE[i % 5]}" aria-hidden="true">${esc(m[0].toUpperCase())}</span><span>${esc(titleCase(m))}<br><small class="faint">${m === 'munger' ? 'seggio dell\'economia, il suo voto pesa 1,5' : 'voto pieno'}</small></span></div>`).join('')}
         <p class="muted" style="margin:16px 0 0;line-height:21px">Due giri: prima ognuno da solo, poi ognuno legge gli altri senza sapere chi sono e deve dire su cosa non è d'accordo. Vince una posizione con due terzi del peso; altrimenti il consiglio è diviso e te lo dico.</p>
       </section>
-      <section class="card s8" id="council-out">${off ? connectHTML() : !S.plan ? `<div class="card-head"><h2>Prima una ricerca</h2></div><p class="muted">Il consiglio sceglie tra le soluzioni trovate dal motore, più "aspetta". <a class="link" href="#/cerca">Fai una ricerca</a>, poi torna qui.</p>` : `<div class="card-head"><h2>${esc(S.plan.place.name)}: quale soluzione, e quando?</h2></div>
+      <section class="card s8" id="council-out">${off ? connectHTML() : !S.plan?.candidates?.length ? `<div class="card-head"><h2>Prima una ricerca verso una meta</h2></div><p class="muted">Il consiglio sceglie tra le soluzioni trovate dal motore per una meta, più "aspetta". <a class="link" href="#/cerca">Fai una ricerca</a>, poi torna qui.</p>` : `<div class="card-head"><h2>${esc(S.plan.place.name)}: quale soluzione, e quando?</h2></div>
         <ul class="steps">${councilOptions().options.map((o) => `<li class="done"><span><b>${esc(o.label === 'aspetta' ? 'Aspetta' : 'Soluzione ' + o.label.slice(1))}</b> · ${esc(o.text)}</span></li>`).join('')}</ul>
         <div class="answer-actions"><button class="btn primary" id="council-go">Chiedi al consiglio</button><span class="saved">Tre membri, due giri e il presidente: circa un minuto.</span></div><div id="council-run"></div>`}</section></div>`;
     if (off) return bindRetry(rerender);
-    if (!S.plan) return;
+    if (!S.plan?.candidates?.length) return;
     if (S.council) drawCouncil();
     $('#council-go').addEventListener('click', async (e) => {
       if (S.busy) return; S.busy = true; e.currentTarget.disabled = true;
@@ -589,7 +590,7 @@
           ${cmp([['La rete', rt.price.rete, true], ['Modello lineare', rt.price.lineare], ['Mediana della rotta', rt.price.mediana]])}
           <p class="faint" style="font-size:12px;margin:8px 0 0">Errore medio sul prezzo: più corto è meglio.</p>
           <div class="card-head" style="margin:24px 0 8px"><h3>Allenamento</h3><span class="right">errore sul periodo di convalida, per epoca</span></div><div id="n-c1"></div>
-          <dl class="kv" style="margin-top:16px"><dt>Prezzi di studio · di prova</dt><dd>${rt.nTrain.toLocaleString('it-IT')} · ${rt.nTest.toLocaleString('it-IT')}</dd>${rt.drop ? `<dt>Indovina se il prezzo scende (AUC rete · logistica)</dt><dd>${rt.drop.rete.auc?.toFixed(3) ?? '—'} · ${rt.drop.logistica?.auc?.toFixed(3) ?? '—'}</dd>` : ''}<dt>Epoca migliore</dt><dd>${t.meta.bestEpoch ?? '—'}</dd></dl>` : '<p class="empty">Nessun rapporto del giudice ancora.</p>'}
+          <dl class="kv" style="margin-top:16px"><dt>Prezzi di studio · di prova</dt><dd>${rt.nTrain.toLocaleString('it-IT')} · ${rt.nTest.toLocaleString('it-IT')}</dd>${rt.drop ? `<dt>Indovina se il prezzo scende (AUC rete · logistica)</dt><dd>${rt.drop.rete.auc?.toFixed(3) ?? '—'} · ${rt.drop.logistica?.auc?.toFixed(3) ?? '—'}</dd>` : ''}<dt>Epoca migliore</dt><dd>${t?.meta?.bestEpoch ?? '—'}</dd></dl>` : '<p class="empty">Nessun rapporto del giudice ancora.</p>'}
         </section>
         <section class="card s6"><div class="card-head"><h2>Compro adesso o aspetto</h2><span class="right">${w ? `${w.L.join(' → ')} neuroni` : ''}</span></div>
           ${rw?.enough ? `<div class="answer-top"><div class="net-fig">${pct(rw.regret.rete, 1)}</div><div class="what">pagato in media sopra il prezzo più basso possibile, seguendo la rete su ${rw.nTest} voli già partiti.</div></div>
@@ -597,7 +598,7 @@
           ${cmp([['La rete vedetta', rw.regret.rete, true], [`Compra a ${rw.fixedDays} giorni`, rw.regret.fissa], ['Compra subito', rw.regret.subito], ['Al minimo del mese', rw.regret.minimo30]])}
           <p class="faint" style="font-size:12px;margin:8px 0 0">Quanto si paga sopra il minimo possibile: più corto è meglio.</p>
           <div class="card-head" style="margin:24px 0 8px"><h3>Allenamento</h3><span class="right">errore sul periodo di convalida, per epoca</span></div><div id="n-c2"></div>
-          <dl class="kv" style="margin-top:16px"><dt>Voli simulati · di prova</dt><dd>${rw.nTrials} · ${rw.nTest}</dd><dt>Soglia: compra se la probabilità di calo è sotto</dt><dd>${pct(rw.threshold * 100)}</dd><dt>Epoca migliore</dt><dd>${w.meta.bestEpoch ?? '—'}</dd></dl>` : `<p class="empty">${esc(rw?.verdict || 'La vedetta non è ancora allenata.')}</p>`}
+          <dl class="kv" style="margin-top:16px"><dt>Voli simulati · di prova</dt><dd>${rw.nTrials} · ${rw.nTest}</dd><dt>Soglia: compra se la probabilità di calo è sotto</dt><dd>${pct(rw.threshold * 100)}</dd><dt>Epoca migliore</dt><dd>${w?.meta?.bestEpoch ?? '—'}</dd></dl>` : `<p class="empty">${esc(rw?.verdict || 'La vedetta non è ancora allenata.')}</p>`}
         </section>
         <section class="card s12"><div class="card-head"><h2>Come sono fatte</h2><span class="right">le linee sono i pesi più forti; più chiare, più contano</span></div>
           <div class="grid"><div class="s6"><h3 style="margin-bottom:10px">Prezzo giusto</h3><div id="n-map1"></div></div><div class="s6"><h3 style="margin-bottom:10px">Vedetta</h3><div id="n-map2"></div></div></div>

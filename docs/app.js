@@ -35,12 +35,36 @@
   const hackName = (id) => S.hacks?.hacks.find((h) => h.id === id)?.name || id;
   const city = (c) => S.plan?.names?.[c] || c;
   const airline = (c) => S.plan?.airlines?.[c] || c;
-  const gfLink = (from, to, date) => `https://www.google.com/travel/flights?hl=it&q=${encodeURIComponent(`Voli da ${from} a ${to} il ${date} solo andata`)}`;
+  const gfLink = (from, to, date, ret) => `https://www.google.com/travel/flights?hl=it&q=${encodeURIComponent(`Voli da ${from} a ${to} il ${date}${ret ? ' ritorno il ' + ret : ' solo andata'}`)}`;
+  const yymmdd = (d) => d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10), ddmm = (d) => d.slice(8, 10) + d.slice(5, 7);
+  // dove controllare lo stesso volo: i comparatori e le agenzie, poi il sito della compagnia
+  function compareLinks(from, to, dep, ret, carrier) {
+    const F = from.toUpperCase(), T = to.toUpperCase(), f = from.toLowerCase(), t = to.toLowerCase();
+    const L = [
+      ['Google Voli', gfLink(F, T, dep, ret)],
+      ['Skyscanner', `https://www.skyscanner.it/trasporti/voli/${f}/${t}/${yymmdd(dep)}/${ret ? yymmdd(ret) + '/' : ''}?adultsv2=1&cabinclass=economy`],
+      ['Kayak', `https://www.kayak.it/flights/${F}-${T}/${dep}${ret ? '/' + ret : ''}?sort=price_a`],
+      ['Momondo', `https://www.momondo.it/flight-search/${F}-${T}/${dep}${ret ? '/' + ret : ''}?sort=price_a`],
+      ['Aviasales', `https://www.aviasales.com/search/${F}${ddmm(dep)}${T}${ret ? ddmm(ret) : ''}1`],
+      ['eDreams', `https://www.edreams.it/travel/#results/type=${ret ? 'R' : 'O'};dep=${dep};from=${F};to=${T}${ret ? ';ret=' + ret : ''};collectionmethod=false;airlinescodes=false;internalSearch=true`],
+    ];
+    const site = S.hacks?.sites?.[carrier]; if (site) L.push([`Sito di ${airline(carrier)}`, `https://www.${site}`]);
+    return `<div class="compare"><span>Confronta su</span>${L.map(([n, u]) => `<a class="link" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>`;
+  }
+  // da dove vengono i prezzi di questo risultato
+  function sourceBanner(r) {
+    if (r.source === 'claude' || r.by === 'claude') { const x = r.research || {}; return `<p class="notice good">Prezzi veri trovati dal tuo Claude sul web${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}: ${x.searches || 0} ricerche, ${x.fetches || 0} pagine lette. Controlla il prezzo dal link prima di pagare.</p>`; }
+    if (r.demo) return `<p class="notice bad">Prezzi inventati per provare Rondine: non sono offerte vere. ${S.stato?.online ? 'Per i prezzi veri avvia Rondine sul Mac e collega il tuo Claude.' : '<a class="link" href="#/impostazioni">Collega il tuo Claude o una fonte</a> per i prezzi veri.'}</p>`;
+    return `<p class="notice good">Prezzi veri dalle fonti collegate.</p>`;
+  }
+  const srcTag = (t) => (t.source === 'claude' ? ` · <a class="link" href="${esc(t.link || '#')}" target="_blank" rel="noopener">${esc(t.sourceName || 'fonte')}</a>${t.exact ? '' : ' (prezzo indicativo)'}` : '');
 
   // ------------------------------------------------------------------ stato e barra
   async function refreshStato(force) {
     try { S.stato = await api('api/stato' + (force ? '?ricontrolla' : '')); } catch { return; }
-    $('#demo-pill').hidden = !S.stato.demo;
+    const pill = $('#demo-pill'), src = S.stato.source || (S.stato.demo ? 'demo' : 'api');
+    pill.hidden = false; pill.textContent = src === 'demo' ? 'Prezzi inventati' : src === 'claude' ? 'Prezzi veri: il tuo Claude' : 'Prezzi veri';
+    pill.className = `pill ${src === 'demo' ? 'warn' : 'pos'}`; pill.title = src === 'demo' ? 'I prezzi sono inventati per provare Rondine: collega il tuo Claude o una fonte' : 'Da dove vengono i prezzi';
     const ai = $('#ai-pill'); ai.hidden = S.stato.ai?.ok; ai.textContent = 'AI spenta';
     if (!S.stato.ai?.ok) ai.title = `Claude non è collegato: ${S.stato.ai?.why || ''}`;
   }
@@ -61,53 +85,119 @@
 
   // ------------------------------------------------------------------ CERCA (il globo al centro)
   const MONTHS_IT = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-  const TRIPS = { '4-8': ['4-8 notti', 4, 8], weekend: ['Un weekend', 1, 3], '2-4': ['2-4 notti', 2, 4], '6-8': ['Una settimana', 6, 8], '9-14': ['9-14 notti', 9, 14], '15-21': ['2-3 settimane', 15, 21], solo: ['Solo andata'] };
+  const TRIPS = { '4-8': ['4-8 notti', 4, 8], weekend: ['Un weekend', 1, 3], '2-4': ['2-4 notti', 2, 4], '6-8': ['Una settimana', 6, 8], '9-14': ['9-14 notti', 9, 14], '15-21': ['2-3 settimane', 15, 21], solo: ['Solo andata'], multi: ['Più tappe'] };
+  const ANY = [['Ovunque', 'tutto il mondo'], ['Ovunque in Europa'], ['Ovunque in Italia', 'isole comprese'], ['Ovunque sul Mediterraneo'], ['Ovunque nel Nord Europa'], ['Ovunque nei Balcani e nell\'Est'], ['Ovunque in Nord Africa'], ['Ovunque in Africa'], ['Ovunque in Medio Oriente'], ['Ovunque in Asia'], ['Ovunque nel Sud-est asiatico'], ['Ovunque in Nord America'], ['Ovunque ai Caraibi'], ['Ovunque in America Latina'], ['Ovunque in Oceania']].map(([label, hint]) => ({ code: 'OVUNQUE', label, hint: hint || 'le mete più economiche' }));
+  const isAny = (t) => !t || /^ovunque/i.test(t) || ANY.some((x) => x.label.toLowerCase().replace(/^ovunque (in |nel |nei |sul |ai |nell')?/, '') === t.toLowerCase().trim());
   let globe = null;
   const door = () => (S.plan?.ground ? 'porta a porta' : 'dal decollo all\'atterraggio');
   async function dots() { if (!S.dots) { const get = (f, d) => fetch(f).then((r) => r.json()).catch(() => d); [S.dots, S.lines] = await Promise.all([get('globe-dots.json', []), get('globe-lines.json', null)]); } return S.dots; }
-  function whenPresets() {
-    const m = new Date().getUTCMonth(), next = (k) => MONTHS_IT[(m + k) % 12];
-    return ['Quando costa meno', 'Un weekend', `Un weekend a ${next(1)}`, `${next(1)[0].toUpperCase() + next(1).slice(1)}`, `${next(2)[0].toUpperCase() + next(2).slice(1)}`, 'Primavera', 'Estate', 'Pasqua', 'Natale'];
-  }
+
   function cerca(el) {
-    const q = { to: '', when: 'Quando costa meno', trip: '4-8', bag: 'trolley', self: true, ...(S.q || {}) };
+    const q = { from: 'Roma', to: '', when: 'Quando costa meno', trip: '4-8', bag: 'trolley', self: true, stops: [], back: true, ...(S.q || {}) };
     el.innerHTML = `
       <section class="stage" aria-label="Cerca un viaggio">
         <canvas class="globe" id="globe" role="img" aria-label="Il globo con Roma e le rotte"></canvas>
         <div class="zoom" role="group" aria-label="Zoom del globo"><button type="button" id="z-in" aria-label="Avvicina">+</button><button type="button" id="z-out" aria-label="Allontana">${MINUS}</button><button type="button" id="z-all" class="z-all">Mondo</button></div>
         <form class="sbar" id="sf" autocomplete="off" novalidate>
+          <div class="ac sf-field sf-from"><label for="q-from">Da</label>
+            <input id="q-from" value="${esc(q.from || 'Roma')}" placeholder="Roma" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac-from">
+            <ul class="ac-list" id="ac-from" role="listbox" aria-label="Partenze" hidden></ul></div>
           <div class="ac sf-field sf-to"><label for="q-to">Dove</label>
-            <input id="q-to" value="${esc(q.to)}" placeholder="Ovunque, Bangkok, Giappone…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac-list">
+            <input id="q-to" value="${esc(q.to)}" placeholder="Ovunque, Bangkok, Asia…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac-list">
             <ul class="ac-list" id="ac-list" role="listbox" aria-label="Mete" hidden></ul></div>
-          <div class="sf-field sf-when"><label for="q-when">Quando</label><input id="q-when" value="${esc(q.when)}" list="when-list" placeholder="Quando costa meno"><datalist id="when-list">${whenPresets().map((w) => `<option value="${esc(w)}">`).join('')}</datalist></div>
+          <div class="ac sf-field sf-when"><label for="q-when">Quando</label>
+            <input id="q-when" value="${esc(q.when)}" placeholder="Quando costa meno" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="when-list" ${q.start ? `data-start="${esc(q.start)}" data-end="${esc(q.end)}"` : ''}>
+            <ul class="ac-list when-list" id="when-list" role="listbox" aria-label="Periodi" hidden></ul>
+            <div class="when-dates" id="when-dates" hidden><label>Dal<input type="date" id="wd-a"></label><label>Al<input type="date" id="wd-b"></label><button type="button" class="btn small" id="wd-ok">Usa queste date</button></div></div>
           <div class="sf-field"><label for="q-trip">Viaggio</label><select id="q-trip">${Object.entries(TRIPS).map(([k, v]) => `<option value="${k}" ${k === q.trip ? 'selected' : ''}>${esc(v[0])}</option>`).join('')}</select></div>
           <div class="sf-field"><label for="q-bag">Bagaglio</label><select id="q-bag">${[['zaino', 'Solo zaino'], ['trolley', 'Trolley'], ['stiva', 'Valigia in stiva']].map(([k, v]) => `<option value="${k}" ${k === q.bag ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
           <label class="sf-check"><input type="checkbox" id="q-self" ${q.self !== false ? 'checked' : ''}> Scali fai da te</label>
           <button class="btn primary" type="submit" id="go">Cerca</button>
+          <div class="multi" id="multi" hidden>
+            <ol class="stops" id="stops"></ol>
+            <div class="multi-foot"><button type="button" class="btn small" id="add-stop">Aggiungi una tappa</button><label class="sf-check"><input type="checkbox" id="q-back" ${q.back !== false ? 'checked' : ''}> Alla fine torna a casa</label></div>
+          </div>
         </form>
-        <aside class="panel" id="panel" aria-live="polite"></aside>
+        <aside class="side" id="panel" aria-live="polite"></aside>
       </section>`;
     el.closest('main').classList.add('full');
     const canvas = $('#globe');
     dots().then((d) => { if (!canvas.isConnected) return; globe = new Globe(canvas, { dots: d, lines: S.lines }); placeGlobe(); window.addEventListener('resize', placeGlobe); if (S.busy) globe.searching(true); else if (S.plan) showOnGlobe(); });
     $('#z-in').addEventListener('click', () => globe?.zoomBy(1.6)); $('#z-out').addEventListener('click', () => globe?.zoomBy(1 / 1.6)); $('#z-all').addEventListener('click', () => globe?.world());
     autocomplete($('#q-to'), $('#ac-list'));
-    $('#q-when').addEventListener('change', (e) => { if (/weekend|wk\b|fine settimana/i.test(e.target.value)) $('#q-trip').value = 'weekend'; });
+    autocomplete($('#q-from'), $('#ac-from'), { cities: true });
+    whenPicker($('#q-when'), $('#when-list'));
+    // più tappe: le tappe con le notti in ciascuna
+    const drawStops = (list) => {
+      $('#stops').innerHTML = list.map((x, i) => `<li><div class="ac sf-field"><label for="st-${i}">Tappa ${i + 1}</label><input id="st-${i}" class="st-to" value="${esc(x.to || '')}" placeholder="Tokyo, Lisbona…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="st-ac-${i}"><ul class="ac-list" id="st-ac-${i}" role="listbox" aria-label="Città della tappa ${i + 1}" hidden></ul></div><div class="sf-field st-n"><label for="sn-${i}">Notti</label><input id="sn-${i}" class="st-nights" type="number" min="1" max="30" value="${esc(x.nights || 4)}"></div>${list.length > 1 ? `<button type="button" class="st-x" data-i="${i}" aria-label="Togli la tappa ${i + 1}">${MINUS}</button>` : ''}</li>`).join('');
+      list.forEach((_, i) => autocomplete($('#st-' + i), $('#st-ac-' + i), { cities: true }));
+      for (const b of $$('.st-x')) b.addEventListener('click', () => { const l = readStops(); l.splice(+b.dataset.i, 1); drawStops(l); });
+    };
+    const setMode = () => {
+      const multi = $('#q-trip').value === 'multi'; $('#multi').hidden = !multi; $('.sf-to').hidden = multi; $('#sf').classList.toggle('is-multi', multi);
+      if (multi && !$('#stops').children.length) drawStops(q.stops?.length ? q.stops : [{ to: $('#q-to').value && !isAny($('#q-to').value) ? $('#q-to').value : '', nights: 4 }, { to: '', nights: 4 }]);
+      placeGlobe();
+    };
+    $('#q-trip').addEventListener('change', setMode); setMode();
+    $('#add-stop').addEventListener('click', () => { const l = readStops(); if (l.length < 6) drawStops([...l, { to: '', nights: 4 }]); $('#st-' + (Math.min(l.length, 5)))?.focus(); });
     $('#sf').addEventListener('submit', (e) => { e.preventDefault(); runSearch(); });
     const hp = new URLSearchParams(location.hash.split('?')[1] || '');
+    if (hp.get('da')) $('#q-from').value = hp.get('da');
+    if (hp.get('tappe')) { $('#q-trip').value = 'multi'; $('#stops').innerHTML = ''; drawStops(hp.get('tappe').split(',').map((t) => { const [to, n] = t.split(':'); return { to, nights: +n || 4 }; })); setMode(); if (hp.get('quando')) $('#q-when').value = hp.get('quando'); history.replaceState(null, '', '#/cerca'); setTimeout(runSearch, 50); return; }
     if (hp.get('meta') || hp.get('quando')) { $('#q-to').value = hp.get('meta') || 'Ovunque'; if (hp.get('quando')) $('#q-when').value = hp.get('quando'); if (hp.get('viaggio') && TRIPS[hp.get('viaggio')]) $('#q-trip').value = hp.get('viaggio'); history.replaceState(null, '', '#/cerca'); setTimeout(runSearch, 50); return; }
-    if (S.plan) (S.plan.kind === 'ovunque' ? renderExplore : renderPlan)(); else renderStart();
+    if (S.plan) renderResult(); else renderStart();
+  }
+  const renderResult = () => (S.plan.kind === 'ovunque' ? renderExplore : S.plan.kind === 'multitratta' ? renderMulti : renderPlan)();
+  const readStops = () => $$('#stops li').map((li) => ({ to: $('.st-to', li).value.trim(), nights: Math.max(1, Math.min(30, +$('.st-nights', li).value || 4)) }));
+  // il menu "Quando": tutti i mesi, le stagioni, le feste e i ponti, le date precise; si può anche scrivere
+  function whenPicker(input, list) {
+    let items = [], at = -1;
+    const box = $('#when-dates'), close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); at = -1; };
+    const load = async () => { if (!S.periodi) try { S.periodi = await api('api/periodi'); } catch { S.periodi = []; } return S.periodi; };
+    const draw = async (filter = '') => {
+      const f = filter.toLowerCase().trim(), groups = [...(await load()), { group: 'Date precise', items: [{ label: 'Scegli le date…', dates: true }] }];
+      items = []; let html = '';
+      for (const g of groups) { const its = g.items.filter((x) => !f || x.label.toLowerCase().includes(f) || x.dates); if (!its.length) continue; html += `<li class="ac-group" role="presentation">${esc(g.group)}</li>`; for (const it of its) { const i = items.push(it) - 1; html += `<li role="option" id="wl-${i}" data-i="${i}" aria-selected="${i === at}"><span>${esc(it.label)}</span><span class="k">${esc(it.hint || '')}</span></li>`; } }
+      list.innerHTML = html; list.hidden = false; input.setAttribute('aria-expanded', 'true'); if (at >= 0) $('#wl-' + at)?.scrollIntoView({ block: 'nearest' });
+    };
+    const pick = (i) => {
+      const it = items[i]; if (!it) return; close();
+      if (it.dates) { box.hidden = false; const t = new Date(Date.now() + 864e5 * 30).toISOString().slice(0, 10); $('#wd-a').value ||= t; $('#wd-b').value ||= new Date(Date.now() + 864e5 * 40).toISOString().slice(0, 10); $('#wd-a').focus(); return; }
+      input.value = it.label; delete input.dataset.start; delete input.dataset.end;
+      if (it.trip && $('#q-trip').value !== 'multi') $('#q-trip').value = it.trip;
+    };
+    input.addEventListener('focus', () => { at = -1; draw(''); });
+    input.addEventListener('click', () => { if (list.hidden) draw(''); });
+    input.addEventListener('input', () => { delete input.dataset.start; delete input.dataset.end; at = -1; draw(input.value); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { if (list.hidden) draw(''); at = Math.min(items.length - 1, at + 1); draw(input.dataset.f || ''); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { at = Math.max(0, at - 1); draw(''); e.preventDefault(); }
+      else if (e.key === 'Enter' && !list.hidden && at >= 0) { pick(at); e.preventDefault(); }
+      else if (e.key === 'Escape') close();
+    });
+    list.addEventListener('mousedown', (e) => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); pick(+li.dataset.i); } else e.preventDefault(); });
+    input.addEventListener('blur', () => setTimeout(close, 150));
+    $('#wd-ok').addEventListener('click', () => {
+      const a = $('#wd-a').value, b = $('#wd-b').value || a; if (!a) return;
+      const [x, y] = a <= b ? [a, b] : [b, a];
+      input.value = `dal ${dayShort(x)} al ${dayShort(y)} ${y.slice(0, 4)}`; input.dataset.start = x; input.dataset.end = y; box.hidden = true;
+    });
   }
   function placeGlobe() { if (!globe || !$('#panel')) return; const wide = innerWidth > 1100; globe.setInset(wide ? $('#panel').offsetWidth + 32 : 0, 0); }
-  function readQ() { return { to: $('#q-to').value.trim(), when: $('#q-when').value.trim() || 'Quando costa meno', trip: $('#q-trip').value, bag: $('#q-bag').value, self: $('#q-self').checked }; }
-  function autocomplete(input, list) {
+  function readQ() {
+    const w = $('#q-when');
+    return { from: $('#q-from').value.trim() || 'Roma', to: $('#q-to').value.trim(), when: w.value.trim() || 'Quando costa meno', start: w.dataset.start || null, end: w.dataset.end || null, trip: $('#q-trip').value, bag: $('#q-bag').value, self: $('#q-self').checked, stops: $('#q-trip').value === 'multi' ? readStops().filter((x) => x.to) : [], back: $('#q-back').checked };
+  }
+  function autocomplete(input, list, { cities = false } = {}) {
     let items = [], at = -1, t;
     const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); at = -1; };
-    const pick = (i) => { if (!items[i]) return; input.value = items[i].code === 'OVUNQUE' ? 'Ovunque' : items[i].label.replace(/ \(tutti gli aeroporti\)$/, '').replace(/ · [A-Z]{3}$/, '').replace(/ → [A-Z]{3}$/, ''); close(); };
-    const draw = () => { list.innerHTML = items.map((it, i) => `<li role="option" id="ac-${i}" aria-selected="${i === at}" data-i="${i}"><span>${esc(it.label)}</span><span class="k">${esc(it.country || (it.code === 'OVUNQUE' ? 'le mete più economiche' : it.code))}</span></li>`).join(''); list.hidden = !items.length; input.setAttribute('aria-expanded', String(!!items.length)); if (at >= 0) input.setAttribute('aria-activedescendant', 'ac-' + at); };
-    const any = [{ code: 'OVUNQUE', label: 'Ovunque' }, { code: 'OVUNQUE', label: 'Ovunque in Europa' }, { code: 'OVUNQUE', label: 'Ovunque in Asia' }, { code: 'OVUNQUE', label: 'Ovunque in America' }];
-    input.addEventListener('focus', () => { if (!input.value.trim()) { items = any; draw(); } });
-    input.addEventListener('input', () => { clearTimeout(t); const v = input.value.trim(); if (!v) { items = any; draw(); return; } if (/^ov/i.test(v)) { items = any.filter((x) => x.label.toLowerCase().startsWith(v.toLowerCase())); draw(); return; } if (v.length < 2) return close(); t = setTimeout(async () => { try { items = await api('api/aeroporti?q=' + encodeURIComponent(v)); at = -1; draw(); } catch {} }, 120); });
+    const id = list.id;
+    // il nome scelto resta nel campo così com'è: "Ovunque in Asia", "Tokyo", "Milano"
+    const pick = (i) => { if (!items[i]) return; input.value = items[i].code === 'OVUNQUE' ? items[i].label : items[i].label.replace(/ \(tutti gli aeroporti\)$/, '').replace(/ · [A-Z]{3}$/, '').replace(/ → [A-Z]{3}$/, ''); close(); input.dispatchEvent(new Event('change')); };
+    const draw = () => { list.innerHTML = items.map((it, i) => `<li role="option" id="${id}-${i}" aria-selected="${i === at}" data-i="${i}"><span>${esc(it.label)}</span><span class="k">${esc(it.code === 'OVUNQUE' ? it.hint : it.country || it.code)}</span></li>`).join(''); list.hidden = !items.length; input.setAttribute('aria-expanded', String(!!items.length)); if (at >= 0) input.setAttribute('aria-activedescendant', `${id}-${at}`); };
+    const any = cities ? [] : ANY, anyFor = (v) => { const f = v.toLowerCase(); return any.filter((x) => x.label.toLowerCase().includes(f)); };
+    input.addEventListener('focus', () => { if (!input.value.trim() && any.length) { items = any; at = -1; draw(); } });
+    input.addEventListener('input', () => { clearTimeout(t); const v = input.value.trim(); if (!v) { items = any; draw(); return; } if (/^ov/i.test(v)) { items = anyFor(v); draw(); return; } if (v.length < 2) return close(); t = setTimeout(async () => { try { const hits = await api('api/aeroporti?q=' + encodeURIComponent(v)); items = [...anyFor(v), ...hits]; at = -1; draw(); } catch {} }, 120); });
     input.addEventListener('keydown', (e) => {
       if (list.hidden) return;
       if (e.key === 'ArrowDown') { at = Math.min(items.length - 1, at + 1); draw(); e.preventDefault(); }
@@ -120,20 +210,22 @@
   }
   function bodyOf(q, extra = {}) {
     const t = TRIPS[q.trip] || TRIPS['4-8'];
-    return { to: q.to || 'Ovunque', when: q.when, oneWay: q.trip === 'solo', weekend: q.trip === 'weekend' || /weekend|wk\b|fine settimana/i.test(q.when), nightsMin: q.trip === 'solo' ? undefined : t[1], nightsMax: q.trip === 'solo' ? undefined : t[2], bag: q.bag, risk: q.self ? 'medio' : 'basso', ...extra };
+    if (q.trip === 'multi') return { mode: 'multi', from: q.from, stops: q.stops, back: q.back !== false, when: q.start ? undefined : q.when, start: q.start || undefined, end: q.end || undefined, bag: q.bag, ...extra };
+    return { from: q.from, to: q.to || 'Ovunque', when: q.start ? undefined : q.when, start: q.start || undefined, end: q.end || undefined, oneWay: q.trip === 'solo', weekend: q.trip === 'weekend' || /weekend|wk\b|fine settimana/i.test(q.when), nightsMin: q.trip === 'solo' ? undefined : t[1], nightsMax: q.trip === 'solo' ? undefined : t[2], bag: q.bag, risk: q.self ? 'medio' : 'basso', ...extra };
   }
   async function runSearch(override, extra) {
     if (S.busy) return;
     const q = override || readQ(), panel = $('#panel'); if (!panel) return;
     S.q = q; store.set('q2', q); S.busy = true; const go = $('#go'); go.disabled = true; go.textContent = 'Cerco…';
-    const anywhere = !q.to || /^ovunque/i.test(q.to);
-    panel.innerHTML = `<div class="p-head"><h1>${anywhere ? 'Ovunque' : `Roma → ${esc(q.to)}`}</h1><p class="sub">${esc(q.when)} · ${esc((TRIPS[q.trip] || TRIPS['4-8'])[0].toLowerCase())}</p></div><ul class="steps" id="steps"><li class="now">La rondine parte</li></ul>`;
+    if (q.trip === 'multi' && q.stops.length < 1) { panel.innerHTML = `<div class="p-head"><h1>Più tappe</h1></div><p class="muted">Scrivi almeno una tappa.</p>`; S.busy = false; go.disabled = false; go.textContent = 'Cerca'; return; }
+    const anywhere = isAny(q.to), title = q.trip === 'multi' ? [q.from, ...q.stops.map((x) => x.to), ...(q.back ? [q.from] : [])].map(esc).join(' → ') : anywhere ? esc(q.to || 'Ovunque') : `${esc(q.from)} → ${esc(q.to)}`;
+    panel.innerHTML = `<div class="p-head"><h1>${title}</h1><p class="sub">${esc(q.when)} · ${esc((TRIPS[q.trip] || TRIPS['4-8'])[0].toLowerCase())}</p></div><ul class="steps" id="steps"><li class="now">La rondine parte</li></ul>`;
     globe?.searching(true);
     const steps = [], drawSteps = () => { const s = $('#steps'); if (s) s.innerHTML = steps.map((x, i) => `<li class="${i === steps.length - 1 ? 'now' : 'done'}">${esc(x)}</li>`).join(''); };
     try {
       await ndjson('api/cerca', bodyOf(q, extra), (m) => {
         if (m.t === 'progresso') { steps.push(m.msg); drawSteps(); }
-        else if (m.t === 'risultato') { S.plan = m.data; S.sel = 0; S.xsel = 0; store.set('plan2', m.data); globe?.searching(false); (m.data.kind === 'ovunque' ? renderExplore : renderPlan)(); showOnGlobe(); }
+        else if (m.t === 'risultato') { S.plan = m.data; S.sel = 0; S.xsel = 0; store.set('plan2', m.data); globe?.searching(false); renderResult(); showOnGlobe(); }
         else if (m.t === 'errore') { globe?.searching(false); globe?.idle(); panel.innerHTML = `<div class="p-head"><h1>Non ci sono riuscito</h1></div><p class="err">${esc(m.msg)}</p><button class="btn small" id="retry">Riprova</button>`; $('#retry')?.addEventListener('click', () => runSearch(q, extra)); }
       });
     } catch (e) { globe?.searching(false); panel.innerHTML = `<div class="p-head"><h1>Rondine non risponde</h1></div><p class="err">${esc(e.message)}. Il server è acceso?</p>`; }
@@ -142,6 +234,14 @@
   // la rotta della soluzione scelta, sul globo
   function showOnGlobe() {
     const r = S.plan; if (!globe || !r) return;
+    if (r.home) globe.setHome(r.home.lon, r.home.lat, r.home.name);
+    if (r.kind === 'multitratta') {
+      const pts = [[r.home.lon, r.home.lat]], marks = [];
+      for (const l of r.legs) { const c = r.coords?.[l.part?.tickets?.[0]?.legs.at(-1)?.to] || r.coords?.[l.to]; if (c) { pts.push(c); if (l.to !== r.home.code) marks.push({ lon: c[0], lat: c[1], label: l.toName }); } }
+      $('#globe')?.setAttribute('aria-label', `La rondine vola ${[r.home.name, ...r.legs.map((l) => l.toName)].join(', ')}`);
+      if (pts.length > 1) globe.fly(pts, { label: r.total != null ? `${eur(r.total)} in tutto` : '', markers: marks }); else { globe.clear(); globe.idle(); globe.world(); }
+      return;
+    }
     if (r.kind === 'ovunque') { globe.explore(r.results.slice(0, 30).map((x) => ({ lon: x.lon, lat: x.lat, label: `${x.name} ${eur(x.total)}` }))); return; }
     const c = r.candidates[S.sel] || r.candidates[0]; if (!c) { globe.idle(); return; }
     const co = (k) => r.coords?.[k], stops = [co(c.out.tickets[0].legs[0].from), ...c.out.tickets.flatMap((t) => t.legs.map((l) => co(l.to)))].filter(Boolean);
@@ -181,9 +281,9 @@
   const laneHTML = (p, dir) => { const segs = segmentsOf(p, dir); return `<div class="lane" role="img" aria-label="${esc(segs.map((s) => `${s.title} ${hm(s.min)}`).join(', '))}">${segs.map((s) => `<span class="seg-t ${s.k}" style="flex:${Math.max(1, s.min)} 1 0" title="${esc(`${s.title}: ${hm(s.min)}`)}"></span>`).join('')}</div>`; };
   function legsHTML(p, dir, c) {
     const rows = [], bagName = { zaino: 'solo zaino', trolley: 'trolley a bordo', stiva: 'valigia in stiva' }[S.plan.query.bag] || S.plan.query.bag;
-    if (dir === 'out' && p.ground) rows.push(['', `Da Roma a ${esc(city(p.from))}<small>${esc(p.ground.how.charAt(0).toUpperCase() + p.ground.how.slice(1))} · ${hm(p.ground.min)}</small>`, eur(p.ground.eur)]);
+    if (dir === 'out' && p.ground) rows.push(['', `Da ${esc(S.plan.home?.name || 'Roma')} a ${esc(city(p.from))}<small>${esc(p.ground.how.charAt(0).toUpperCase() + p.ground.how.slice(1))} · ${hm(p.ground.min)}</small>`, eur(p.ground.eur)]);
     p.tickets.forEach((t, ti) => {
-      t.legs.forEach((l, li) => rows.push([hhmm(l.dep), `<span class="fly-dot" aria-hidden="true"></span>${esc(city(l.from))} → ${esc(city(l.to))} · ${esc(airline(l.carrier))} ${esc(l.flight || '')}<small>${esc(day(l.dep))}, arrivo ${esc(hhmm(l.arr))} · ${hm(l.min || minutes(l.dep, l.arr))}${li === 0 && p.tickets.length > 1 ? ` · biglietto ${ti + 1} di ${p.tickets.length}` : ''}</small>`, li === 0 ? (t.price ? eur(t.price) : dir === 'back' && c.rt ? 'compreso' : '') : '']));
+      t.legs.forEach((l, li) => rows.push([l.noTime ? '' : hhmm(l.dep), `<span class="fly-dot" aria-hidden="true"></span>${esc(city(l.from))} → ${esc(city(l.to))} · ${esc(airline(l.carrier))} ${esc(l.flight || '')}<small>${l.noTime ? esc(dayShort(l.dep.slice(0, 10))) : esc(day(l.dep))}${l.arr && !l.noTime ? `, arrivo ${esc(hhmm(l.arr))}` : ''}${l.min || (l.arr && !l.noTime) ? ` · ${hm(l.min || minutes(l.dep, l.arr))}` : ''}${l.via ? ` · scalo a ${esc(l.via)}` : ''}${li === 0 && p.tickets.length > 1 ? ` · biglietto ${ti + 1} di ${p.tickets.length}` : ''}${li === 0 ? srcTag(t) : ''}</small>`, li === 0 ? (t.price ? eur(t.price) : dir === 'back' && c.rt ? 'compreso' : '') : '']));
       if (p.tickets[ti + 1]) { const lay = minutes(t.legs.at(-1).arr, p.tickets[ti + 1].legs[0].dep); rows.push(['', `Scalo fai da te a ${esc(city(p.hub))}: ${hm(lay)}<small>${p.risk ? `Probabilità di perdere il volo dopo: ${pct(p.risk.p * 100, 1)}` : ''}${p.transfer ? ` · cambio d'aeroporto ${hm(p.transfer.min)}` : ''}</small>`, p.transfer?.eur ? eur(p.transfer.eur) : '']); if (p.hotel) rows.push(['', `Una notte vicino all'aeroporto di ${esc(city(p.hub))}`, eur(p.hotel)]); }
     });
     if (p.bags) rows.push(['', `Bagaglio: ${esc(bagName)}`, eur(p.bags)]);
@@ -214,7 +314,7 @@
   function renderPlan() {
     const r = S.plan, panel = $('#panel'); if (!panel || !r) return;
     const tripTxt = r.trip?.oneWay ? 'solo andata' : r.trip?.weekend ? 'un weekend' : `${r.trip?.nightsMin}-${r.trip?.nightsMax} notti`;
-    const head = `<div class="p-head"><h1>Roma → ${esc(r.place.name)}</h1><p class="sub">${esc(r.period?.chosen || '')} · ${esc(tripTxt)}${r.demo ? ' · prezzi dimostrativi' : ''}</p></div>`;
+    const head = `<div class="p-head"><h1>${esc(r.home?.name || 'Roma')} → ${esc(r.place.name)}</h1><p class="sub">${esc(r.period?.chosen || '')} · ${esc(tripTxt)}</p></div>${sourceBanner(r)}`;
     if (!r.candidates.length) { panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>`; return; }
     const c = r.candidates[S.sel] || r.candidates[0], first = c.out.tickets[0].legs[0], lastL = c.out.tickets.at(-1).legs.at(-1);
     panel.innerHTML = `${head}
@@ -226,7 +326,8 @@
       <div class="lane-key"><span><i style="background:var(--accent)"></i>In volo</span>${r.ground ? '<span><i style="background:#9a9a9e"></i>Treno o bus</span>' : ''}<span><i style="background:var(--raised)"></i>Aeroporto e scali</span></div>
       <div class="pills" style="margin-top:16px">${c.hacks.map((h) => `<span class="pill">${esc(hackName(h))}</span>`).join('')}</div>
       ${c.notes.length ? `<ul class="steps" style="margin-top:14px">${c.notes.map((n) => `<li class="done">${esc(n)}</li>`).join('')}</ul>` : ''}
-      <div class="answer-actions"><button class="btn primary" id="watch-it">Sorveglia il prezzo</button><a class="link" href="${esc(first.link || c.out.tickets[0].link || gfLink(first.from, lastL.to, c.dep.slice(0, 10)))}" target="_blank" rel="noopener">Google Flights</a><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
+      <div class="answer-actions"><button class="btn primary" id="watch-it">Sorveglia il prezzo</button><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
+      ${compareLinks(first.from, lastL.to, c.dep.slice(0, 10), c.back ? (c.back.date || c.back.dep?.slice(0, 10)) : null, first.carrier)}
       <section id="verdict" class="p-block"><h2 class="p-sec">Compro adesso o aspetto?</h2><span class="ph" style="height:40px"></span></section>
       <section class="p-block"><h2 class="p-sec">Quando partire <span class="right">${esc(dayShort(r.query.start))} – ${esc(dayShort(r.query.end))}</span></h2>${calendarHTML(r)}</section>
       <section class="p-block"><h2 class="p-sec">Tutte le soluzioni <span class="right">${r.candidates.length} da ${r.searches} ricerche</span></h2>
@@ -247,21 +348,39 @@
         <dl class="kv" style="margin:12px 0 0"><dt>Probabilità che l'andata scenda entro 14 giorni</dt><dd>${v.pDrop == null ? '—' : pct(v.pDrop * 100)}</dd><dt>Minimo degli ultimi 30 giorni</dt><dd>${eur(v.stats.min30)}</dd><dt>Ultima settimana</dt><dd>${sgnPct(v.stats.trend7 * 100)}</dd></dl>`;
     } catch { box.innerHTML = `<h2 class="p-sec">Compro adesso o aspetto?</h2><p class="muted">La vedetta non ha risposto. <button class="link" id="v-retry">Riprova</button></p>`; $('#v-retry')?.addEventListener('click', () => loadVerdict(from, to, date)); }
   }
+  // ------------------------------------------------------------------ il pannello della multitratta
+  function renderMulti() {
+    const r = S.plan, panel = $('#panel'); if (!panel || !r) return;
+    const names = [r.home.name, ...r.stops.map((x) => x.name), ...(r.query.back !== false ? [r.home.name] : [])];
+    const head = `<div class="p-head"><h1>${names.map(esc).join(' → ')}</h1><p class="sub">${esc(r.period?.label || '')} · ${r.stops.map((x) => `${x.nights} nott${x.nights === 1 ? 'e' : 'i'} a ${esc(x.name)}`).join(', ')}</p></div>${sourceBanner(r)}`;
+    if (!r.legs.length || r.total == null) { panel.innerHTML = head + `<ul class="steps">${(r.notes || []).map((n) => `<li class="done">${esc(n)}</li>`).join('')}</ul>`; return; }
+    const hacks = [...new Set(r.legs.flatMap((l) => l.part?.hacks || []))];
+    const kayak = `https://www.kayak.it/flights/${r.legs.map((l) => `${l.from}-${l.to}/${l.date}`).join('/')}?sort=price_a`, momondo = `https://www.momondo.it/flight-search/${r.legs.map((l) => `${l.from}-${l.to}/${l.date}`).join('/')}?sort=price_a`;
+    const gf = `https://www.google.com/travel/flights?hl=it&q=${encodeURIComponent('Voli multitratta ' + r.legs.map((l) => `da ${l.fromName} a ${l.toName} il ${l.date}`).join(', '))}`;
+    panel.innerHTML = `${head}
+      <div class="answer-top"><div class="answer-fig">${eur(r.total)}</div><div class="what">${r.legs.length} tratte, un biglietto per tratta${r.bags ? ', bagaglio compreso' : ''}.<br>${esc(dayShort(r.legs[0].date))} – ${esc(dayShort(r.legs.at(-1).date))}</div></div>
+      ${r.legs.map((l, i) => `<h2 class="p-sec">Tratta ${i + 1}: ${esc(l.fromName)} → ${esc(l.toName)} <span class="right">${esc(dayShort(l.date))}${l.part?.off ? ` · ${l.part.off > 0 ? 'un giorno dopo' : 'un giorno prima'}` : ''}</span></h2>${l.part ? laneHTML(l.part, 'out') + legsHTML(l.part, 'out', { rt: false }) + compareLinks(l.part.tickets[0].legs[0].from, l.part.tickets[0].legs.at(-1).to, l.date, null, l.part.tickets[0].carriers[0]) : '<p class="muted">Nessun volo trovato quel giorno.</p>'}`).join('')}
+      <ol class="legs"><li><span class="t"></span><span class="d"><b>Totale</b></span><span class="e"><b>${eur(r.total)}</b></span></li></ol>
+      ${hacks.length ? `<div class="pills" style="margin-top:16px">${hacks.map((h) => `<span class="pill">${esc(hackName(h))}</span>`).join('')}</div>` : ''}
+      <ul class="steps" style="margin-top:14px">${r.notes.map((n) => `<li class="done">${esc(n)}</li>`).join('')}</ul>
+      <div class="compare"><span>Tutto il giro su</span><a class="link" href="${esc(gf)}" target="_blank" rel="noopener">Google Voli</a><a class="link" href="${esc(kayak)}" target="_blank" rel="noopener">Kayak</a><a class="link" href="${esc(momondo)}" target="_blank" rel="noopener">Momondo</a></div>
+      ${r.options.length > 1 ? `<section class="p-block"><h2 class="p-sec">Altre date <span class="right">stima dai calendari</span></h2><div class="sols">${r.options.map((o, i) => `<div class="sol${i === 0 ? ' sel' : ''}" style="cursor:default"><span class="rk">${i + 1}</span><span class="w">${o.dates.map((d) => esc(dayShort(d))).join(' · ')}</span><span class="v">${eur(o.est)}<small>solo voli</small></span></div>`).join('')}</div></section>` : ''}`;
+  }
   // ------------------------------------------------------------------ il pannello di "ovunque"
   function renderExplore() {
     const r = S.plan, panel = $('#panel'); if (!panel || !r) return;
     const tripTxt = r.trip.oneWay ? 'solo andata' : r.trip.weekend ? 'partenza gio-sab, ritorno dom o lun' : `${r.trip.nightsMin}-${r.trip.nightsMax} notti`;
-    const sel = r.results[S.xsel || 0];
-    panel.innerHTML = `<div class="p-head"><h1>Ovunque</h1><p class="sub">${esc(r.period.label)} · ${esc(tripTxt)} · ${r.tried} mete provate${r.demo ? ' · prezzi dimostrativi' : ''}</p></div>
+    const sel = r.results[S.xsel || 0], home = r.home || { lon: 12.25, lat: 41.8 };
+    panel.innerHTML = `<div class="p-head"><h1>Ovunque${r.area ? ' ' + esc(r.area.label) : ''}</h1><p class="sub">da ${esc(r.home?.name || 'Roma')} · ${esc(r.period.label)} · ${esc(tripTxt)} · ${r.tried} mete${r.by === 'claude' ? ' trovate' : ' provate'}</p></div>${sourceBanner(r)}
       ${sel ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${esc(dayShort(sel.out.date))}${sel.back ? ` → ${esc(dayShort(sel.back.date))}, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''} · ${r.ground ? 'stimato con bagaglio e treno' : 'stimato con il bagaglio'}</div></div>
       <div class="answer-actions" style="margin-top:14px"><button class="btn primary" id="x-go">Vedi come arrivarci</button><span class="saved">poi provo i trucchi su quelle date</span></div>` : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
       <h2 class="p-sec">Le mete, dalla più economica</h2>
-      <div class="sols">${r.results.map((x, i) => `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)} · ${esc(dayShort(x.out.date))}${x.back ? ` → ${esc(dayShort(x.back.date))}` : ''} · ${esc(x.out.carriers.slice(0, 2).join(' + ') || '—')}${x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${eur(x.total)}<small>voli ${eur(x.price)}</small></span></button>`).join('')}</div>
+      <div class="sols">${r.results.map((x, i) => `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)} · ${esc(dayShort(x.out.date))}${x.back ? ` → ${esc(dayShort(x.back.date))}` : ''} · ${esc(x.out.carriers.slice(0, 2).join(' + ') || '—')}${x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${eur(x.total)}<small>${x.source ? esc(x.source) + (x.exact ? '' : ', indicativo') : 'voli ' + eur(x.price)}</small></span></button>`).join('')}</div>
       <p class="faint" style="font-size:12px;margin:10px 0 0">Il totale stima il bagaglio${r.ground ? ' e il treno per Fiumicino o Ciampino' : ''}. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
-    for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); const x = r.results[S.xsel]; globe?.fly([[r.home.lon, r.home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [r.home.lon, r.home.lat]] : null, label: `${x.name} ${eur(x.total)}` }); });
+    for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); const x = r.results[S.xsel]; globe?.fly([[home.lon, home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [home.lon, home.lat]] : null, label: `${x.name} ${eur(x.total)}` }); });
     $('#x-go')?.addEventListener('click', () => {
       const x = r.results[S.xsel || 0], q = { ...readQ(), to: x.code === x.name ? x.name : x.code };
-      $('#q-to').value = x.name; runSearch({ ...q, to: x.code }, { start: x.out.date, end: x.out.date, when: undefined, nightsMin: x.nights ?? undefined, nightsMax: x.nights ?? undefined, flex: true });
+      $('#q-to').value = x.name; runSearch({ ...q, to: x.code, trip: q.trip === 'multi' ? '4-8' : q.trip }, x.out.date ? { start: x.out.date, end: x.out.date, when: undefined, nightsMin: x.nights ?? undefined, nightsMax: x.nights ?? undefined, flex: true } : {});
     });
   }
 
@@ -534,6 +653,19 @@
     const used = st.quote?.google || 0, max = s.maxSerpPerMonth;
     el.innerHTML = `<div class="title-row"><div><h1>Impostazioni</h1><p class="sub">Tutto resta su questo Mac, nella cartella data di Rondine.</p></div></div>
       <div>
+      ${s.online ? '' : `<div class="set"><div class="lab"><h2>Da dove vengono i prezzi</h2><p>Il tuo Claude cerca i prezzi sul web come faresti tu: Google Voli, Skyscanner, Kayak, Momondo, Kiwi, agenzie e siti delle compagnie, e ti dà ogni prezzo con il link della pagina. Usa i limiti del tuo piano Claude e ci mette uno o due minuti a ricerca. Ogni prezzo trovato resta nello storico della vedetta.</p></div>
+        <form class="panel" id="f-source">
+          <div class="radios" role="radiogroup" aria-label="Fonte dei prezzi">${[['auto', 'Scegli tu', 'Le fonti con chiave se ce ne sono, se no il tuo Claude, se no i prezzi inventati'], ['claude', 'Il tuo Claude sul web', 'Prezzi veri trovati da Claude, con la fonte'], ['api', 'Solo le fonti con chiave', 'Aviasales, Google Flights (SerpApi), Duffel, Kiwi, Skyscanner'], ['demo', 'Prezzi inventati', 'Per provare Rondine senza spendere niente']].map(([v, n, h]) => `<label class="radio"><input type="radio" name="priceSource" value="${v}" ${(s.priceSource || 'auto') === v ? 'checked' : ''}><span><b>${n}</b><small>${h}</small></span></label>`).join('')}</div>
+          <div class="key-row"><div class="h">Il tuo Claude ${st.claudeWeb?.ok ? '<span class="pill pos">Pronto</span>' : '<span class="pill warn">Non pronto</span>'}</div>
+            ${st.claudeWeb?.ok ? `<span class="help">Uso ${esc(st.claudeWeb.bin)}${st.claudeWeb.account ? ', account ' + esc(st.claudeWeb.account) : ''}.</span>` : `<span class="help">${esc(st.claudeWeb?.why || 'non controllato')}. Nel Terminale, una volta sola:</span>
+            <ol class="steps-n"><li>Installa Claude Code: <code>curl -fsSL https://claude.ai/install.sh | bash</code></li><li>Accedi con il tuo account Claude: <code>claude auth login</code></li><li>Torna qui e premi Ricontrolla.</li></ol>`}</div>
+          <label class="f">Modello di Claude per le ricerche (facoltativo)<input class="input" name="claudeModel" value="${esc(s.claudeModel || '')}" placeholder="quello del tuo piano, per esempio sonnet" style="max-width:280px" autocomplete="off" spellcheck="false"></label>
+          <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end"><span class="saved" id="m-source" role="status"></span><button type="button" class="btn small" id="cl-check">Ricontrolla</button><button class="btn primary" type="submit">Salva</button></div></form></div>`}
+      <div class="set"><div class="lab"><h2>I siti del tuo elenco</h2><p>Come Rondine usa comparatori, agenzie e compagnie.</p></div>
+        <div class="panel"><dl class="kv src-kv"><dt>Li legge il tuo Claude</dt><dd>Google Voli, Skyscanner, Kayak, Momondo, Kiwi.com, Jetcost, Cheapflights, Trabber, eDreams, Opodo, Volagratis, lastminute.com, Trip.com, eSky e i siti delle compagnie, quando le pagine sono pubbliche</dd>
+          <dt>Con una chiave</dt><dd>Aviasales (gratis), Google Flights tramite SerpApi, Duffel, Kiwi.com e Skyscanner (solo partner)</dd>
+          <dt>Link per confrontare</dt><dd>Ogni risultato si apre su Google Voli, Skyscanner, Kayak, Momondo, Aviasales, eDreams e sul sito della compagnia (${Object.keys(S.hacks?.sites || {}).length} compagnie)</dd>
+          <dt>Non usati</dt><dd>Skiplagged, perché vende hidden city; Hopper e Going, che non hanno pagine da leggere; Matrix ITA, che non vuole accessi automatici. Rondine non entra dove serve un accesso e non aggira i blocchi.</dd></dl></div></div>
       <div class="set"><div class="lab"><h2>Fonti dei voli</h2><p>${st.demo ? 'Adesso nessuna fonte è collegata e i prezzi sono del mondo dimostrativo: sintetici, buoni per provare.' : `Collegate: ${(st.sources || []).filter((x) => x.configured).map((x) => esc(x.name)).join(', ')}.`} Ogni prezzo vero visto resta salvato e allena le reti. Expedia e Rome2Rio danno accesso solo ai partner; Kiwi e Skyscanner funzionano se hai una chiave partner. Rondine non legge i siti che lo vietano.</p></div>
         ${s.online ? `<div class="panel"><p class="muted" style="margin:0;line-height:21px">Questa è la versione online: gira tutta nel tuo browser con il mondo dimostrativo. Le fonti vere, la vedetta che ricontrolla da sola, Claude e il consiglio funzionano avviando Rondine sul Mac con <code>npm start</code>.</p></div>` : ''}
         <form class="panel" id="f-keys" ${s.online ? 'hidden' : ''}>${KEYS.map(([id, n, help, url]) => `<div class="key-row"><div class="h"><label for="k-${id}">${esc(n)}</label>${s.keys[id]?.set ? '<span class="pill pos">Collegata</span>' : '<span class="pill">Non collegata</span>'}</div>
@@ -567,6 +699,8 @@
     $('#f-quota').addEventListener('submit', (e) => { e.preventDefault(); save({ maxSerpPerMonth: e.target.maxSerpPerMonth.value }, '#m-quota'); });
     $('#f-council').addEventListener('submit', (e) => { e.preventDefault(); const ms = $$('input[name=m]:checked', e.target).map((x) => x.value); if (ms.length < 3 || ms.length > 5) return saved('#m-council', 'Scegline da tre a cinque'); save({ councilMembers: ms }, '#m-council'); });
     $('#f-notify').addEventListener('submit', (e) => { e.preventDefault(); save({ notify: e.target.notify.checked }, '#m-notify'); });
+    $('#f-source')?.addEventListener('submit', (e) => { e.preventDefault(); save({ priceSource: $('input[name=priceSource]:checked', e.target).value, claudeModel: e.target.claudeModel.value.trim() }, '#m-source'); });
+    $('#cl-check')?.addEventListener('click', async () => { $('#m-source').textContent = 'Controllo…'; await refreshStato(true); impostazioni(el); });
     bindRetry(() => impostazioni(el));
   }
 

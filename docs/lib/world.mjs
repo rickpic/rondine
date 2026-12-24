@@ -85,7 +85,11 @@ function structure(O, D, dep) {
       for (const c of [...new Set(cands)]) if (u(`op|${O}|${D}|${c}`) < .55) pushDirect(c, 'd');
     }
     const lc = REGIONAL_LC[A.country]; if (lc && A.country === B.country) pushDirect(lc, 'r');
+    // tra grandi aeroporti fuori dall'Italia volano sempre le compagnie di bandiera dei due paesi (le rotte dall'Italia restano come sono)
+    if (A.country !== 'Italia' && BIG.has(O) && BIG.has(D)) for (const c of [...new Set([FLAG[A.country], FLAG[B.country]].filter(Boolean))]) if (!out.some((x) => x.carriers[0] === c) && u(`fl|${O}|${D}|${c}`) < .85) pushDirect(c, 'f');
   } else if (LONG_DIRECT[O]?.includes(D)) pushDirect(u(`ld|${O}|${D}`) < .5 && FLAG[B.country] ? FLAG[B.country] : 'AZ', 'l');
+  // fuori dall'Europa, tra paesi della stessa regione: le compagnie di bandiera e le low cost locali volano dirette
+  if (A.region === B.region && A.region !== 'EU') for (const c of [...new Set([FLAG[A.country], FLAG[B.country], REGIONAL_LC[A.country], REGIONAL_LC[B.country]].filter(Boolean))]) if (u(`rg|${O}|${D}|${c}`) < .75) pushDirect(c, 'rg');
   for (const [c, line] of Object.entries(LH_LINES)) if (line.from.includes(O) && line.to.includes(D)) pushDirect(c, 'lh');
   // biglietto unico con uno scalo nell'hub della compagnia (non dagli aeroporti solo low cost)
   if (LC_ONLY.has(O) || LC_ONLY.has(D)) { finish(k, out); return out; }

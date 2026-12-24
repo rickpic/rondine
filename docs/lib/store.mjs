@@ -29,7 +29,7 @@ export function log(...a) {
 }
 
 // ------------------------------------------------------------------ impostazioni
-const DEFAULTS = { keys: { travelpayouts: '', serpapi: '', duffel: '', kiwi: '', skyscanner: '' }, bag: 'trolley', hourValue: 10, groundTransport: false, maxSerpPerMonth: 200, councilMembers: ['munger', 'taleb', 'kahneman'] };
+const DEFAULTS = { keys: { travelpayouts: '', serpapi: '', duffel: '', kiwi: '', skyscanner: '' }, bag: 'trolley', hourValue: 10, groundTransport: false, priceSource: 'auto', claudeModel: '', maxSerpPerMonth: 200, councilMembers: ['munger', 'taleb', 'kahneman'] };
 export function settings() { const s = readJSON('impostazioni.json', DEFAULTS); return { ...DEFAULTS, ...s, keys: { ...DEFAULTS.keys, ...(s.keys || {}) } }; }
 export function saveSettings(patch) {
   const s = settings();

@@ -8,7 +8,7 @@ export function readJSON(name, def) {
 }
 export function writeJSON(name, obj) { try { localStorage.setItem(K + name, JSON.stringify(obj)); } catch {} }
 export function log(...a) { console.debug('[rondine]', ...a); }
-const DEFAULTS = { keys: { travelpayouts: '', serpapi: '', duffel: '', kiwi: '', skyscanner: '' }, bag: 'trolley', hourValue: 10, groundTransport: false, maxSerpPerMonth: 200, councilMembers: ['munger', 'taleb', 'kahneman'], notify: false };
+const DEFAULTS = { keys: { travelpayouts: '', serpapi: '', duffel: '', kiwi: '', skyscanner: '' }, bag: 'trolley', hourValue: 10, groundTransport: false, priceSource: 'demo', claudeModel: '', maxSerpPerMonth: 200, councilMembers: ['munger', 'taleb', 'kahneman'], notify: false };
 // nella versione online le chiavi non si usano: le fonti vere non accettano richieste dai browser
 export function settings() { const s = readJSON('impostazioni.json', {}); return { ...DEFAULTS, ...s, keys: { ...DEFAULTS.keys } }; }
 export function saveSettings(patch) { const { keys, ...rest } = patch || {}; writeJSON('impostazioni.json', { ...readJSON('impostazioni.json', {}), ...rest }); return settings(); }

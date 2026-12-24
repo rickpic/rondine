@@ -8,11 +8,14 @@ import { ROOT, settings, saveSettings, masked, quota, log } from './lib/store.mj
 import * as P from './lib/providers/index.mjs';
 import * as brain from './lib/brain.mjs';
 import * as engine from './lib/engine.mjs';
+import * as research from './lib/research.mjs';
+import * as claudeWeb from './lib/providers/claude-web.mjs';
+import { presets } from './lib/periods.mjs';
 import * as watch from './lib/watch.mjs';
 import * as agent from './lib/agent.mjs';
 import * as council from './lib/council.mjs';
 import { searchAirports, resolvePlace } from './lib/airports.mjs';
-import { HACKS, STOPOVERS } from './lib/hacks.mjs';
+import { HACKS, STOPOVERS, AIRLINE_SITES } from './lib/hacks.mjs';
 
 const PORT = +process.env.PORT || 8788, HOST = '127.0.0.1';
 const PUB = path.join(ROOT, 'public');
@@ -30,14 +33,17 @@ function stato() {
 function impostazioni() { const s = settings(); return { ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([k, v]) => [k, { set: !!v, masked: masked(v) }])) }; }
 
 const routes = {
-  'GET /api/stato': async (req, res) => { const s = stato(); s.ai = await agent.aiStatus(new URL(req.url, 'http://x').searchParams.has('ricontrolla')); send(res, 200, s); },
+  'GET /api/stato': async (req, res) => { const again = new URL(req.url, 'http://x').searchParams.has('ricontrolla'); const cs = await claudeWeb.status(again); P.setClaudeReady(cs.ok); const s = stato(); s.ai = await agent.aiStatus(again); s.claudeWeb = cs; send(res, 200, s); },
+  'GET /api/periodi': (req, res) => send(res, 200, presets()),
   'GET /api/aeroporti': (req, res, q) => send(res, 200, searchAirports(q.get('q') || '', 8)),
   'POST /api/cerca': async (req, res, q, b) => {
     const out = stream(res), num = (v) => (v === '' || v == null || !Number.isFinite(+v) ? undefined : +v);
-    const args = { to: String(b.to || '').slice(0, 80), when: typeof b.when === 'string' ? b.when.slice(0, 120) : undefined, start: isDate(b.start) ? b.start : undefined, end: isDate(b.end) ? b.end : undefined, weekend: !!b.weekend, oneWay: !!b.oneWay, nightsMin: num(b.nightsMin), nightsMax: num(b.nightsMax), bag: ['zaino', 'trolley', 'stiva'].includes(b.bag) ? b.bag : undefined, risk: b.risk === 'basso' ? 'basso' : 'medio', hourValue: num(b.hourValue), flex: b.flex !== false, region: typeof b.region === 'string' ? b.region : undefined };
+    const args = { from: typeof b.from === 'string' && b.from.trim() ? b.from.slice(0, 60) : 'ROM', stops: Array.isArray(b.stops) ? b.stops.slice(0, 6).map((x) => ({ to: String(x?.to || '').slice(0, 60), nights: num(x?.nights) })) : [], back: b.back !== false, to: String(b.to || '').slice(0, 80), when: typeof b.when === 'string' ? b.when.slice(0, 120) : undefined, start: isDate(b.start) ? b.start : undefined, end: isDate(b.end) ? b.end : undefined, weekend: !!b.weekend, oneWay: !!b.oneWay, nightsMin: num(b.nightsMin), nightsMax: num(b.nightsMax), bag: ['zaino', 'trolley', 'stiva'].includes(b.bag) ? b.bag : undefined, risk: b.risk === 'basso' ? 'basso' : 'medio', hourValue: num(b.hourValue), flex: b.flex !== false, region: typeof b.region === 'string' ? b.region : undefined };
     try {
-      const anywhere = !args.to || /^(ovunque|dovunque|qualsiasi|anywhere|ovunque\b.*)$/i.test(args.to.trim());
-      const r = anywhere ? await engine.explore(args, (p) => out({ t: 'progresso', ...p })) : await engine.plan(args, (p) => out({ t: 'progresso', ...p }));
+      const cs = await claudeWeb.status(); P.setClaudeReady(cs.ok);
+      const viaClaude = P.source() === 'claude', E = viaClaude ? research : engine, prog = (p) => out({ t: 'progresso', ...p });
+      const r = b.mode === 'multi' ? await E.multi(args, prog) : engine.isAnywhere(args.to) ? await E.explore(args, prog) : await E.plan(args, prog);
+      r.source = P.source();
       out({ t: 'risultato', data: r });
     } catch (e) { out({ t: 'errore', msg: e.message }); log('cerca', e.stack); }
     res.end();
@@ -85,9 +91,11 @@ const routes = {
     if (Array.isArray(b.councilMembers)) { const av = council.available(); patch.councilMembers = b.councilMembers.filter((m) => av.includes(m)).slice(0, 5); }
     if (typeof b.notify === 'boolean') patch.notify = b.notify;
     if (typeof b.groundTransport === 'boolean') patch.groundTransport = b.groundTransport;
+    if (['auto', 'claude', 'api', 'demo'].includes(b.priceSource)) patch.priceSource = b.priceSource;
+    if (typeof b.claudeModel === 'string' && /^[a-z0-9.\[\]-]{0,40}$/.test(b.claudeModel)) patch.claudeModel = b.claudeModel;
     saveSettings(patch); send(res, 200, impostazioni());
   },
-  'GET /api/trucchi': (req, res) => send(res, 200, { hacks: HACKS, stopovers: STOPOVERS }),
+  'GET /api/trucchi': (req, res) => send(res, 200, { hacks: HACKS, stopovers: STOPOVERS, sites: AIRLINE_SITES }),
 };
 
 function serveStatic(req, res, pathname) {
@@ -116,5 +124,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (!brain.load()) { log('nessuna rete salvata: alleno sul mondo dimostrativo'); brain.startTraining(); }
+claudeWeb.status().then((cs) => { P.setClaudeReady(cs.ok); log(cs.ok ? `il tuo Claude è pronto per cercare i prezzi (${cs.bin})` : `il tuo Claude non è pronto: ${cs.why}`); });
 watch.start();
 server.listen(PORT, HOST, () => { log(`Rondine è su http://localhost:${PORT}`); console.log(`\n  Rondine è su http://localhost:${PORT}\n`); });

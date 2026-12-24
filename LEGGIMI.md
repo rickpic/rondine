@@ -1,8 +1,13 @@
 # Rondine
 
-Voli economici da Roma. Scrivi una meta, oppure **Ovunque**, e un periodo anche a parole ("un weekend a marzo",
-"in primavera", "a Pasqua", "quando costa meno"). Rondine ti dice come arrivarci spendendo meno, andata e ritorno,
-con quali trucchi, in che periodo, e se conviene comprare adesso o aspettare.
+Voli economici da Roma, o dalla città che scegli. Scrivi una meta, oppure **Ovunque** (anche "Ovunque in Asia",
+"Ovunque in Italia"), o più tappe, e un periodo anche a parole ("un weekend a marzo", "in primavera", "a Pasqua",
+"quando costa meno"). Rondine ti dice come arrivarci spendendo meno, andata e ritorno, con quali trucchi, in che
+periodo, e se conviene comprare adesso o aspettare.
+
+I prezzi veri li trova **il tuo Claude**, che li cerca sul web come faresti tu (vedi sotto), oppure le fonti con
+chiave. Senza nessuna delle due, Rondine usa prezzi **inventati** per farti provare il sito, e lo scrive in ogni
+risultato.
 
 Mentre cerca, una rondine gira intorno al globo. Poi vola lungo la rotta e atterra sulla meta.
 
@@ -17,8 +22,33 @@ npm start
 
 Poi apri http://localhost:8788. Rondine ascolta solo sul tuo Mac.
 
-C'è anche una versione online, solo con prezzi dimostrativi e senza Claude, che gira tutta nel browser:
-`npm run online` la ricostruisce nella cartella `docs/` per GitHub Pages.
+C'è anche una versione online che gira tutta nel browser, senza server: lì i prezzi sono solo inventati e Claude
+non c'è. `npm run online` la ricostruisce nella cartella `docs/` per GitHub Pages.
+
+## I prezzi veri con il tuo Claude
+
+Rondine avvia Claude Code (il comando `claude`, con il tuo account Claude) senza finestra, con due soli strumenti:
+la ricerca web e la lettura di pagine pubbliche. Claude cerca su Google Voli, Skyscanner, Kayak, Momondo,
+Kiwi.com, agenzie come eDreams e Trip.com e sui siti delle compagnie. Restituisce solo i prezzi che ha visto davvero,
+ognuno con il link della pagina; se la pagina dice "da 389 €" lo segna come indicativo. Non entra dove serve un
+accesso, non aggira blocchi o captcha e non propone mai il hidden city.
+
+Per collegarlo, una volta sola, nel Terminale:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+```bash
+claude auth login
+```
+
+Poi in **Impostazioni → Da dove vengono i prezzi** premi *Ricontrolla*. Ogni ricerca dura uno o due minuti e usa i
+limiti del tuo piano Claude. Ogni prezzo trovato finisce nello storico (`data/osservazioni.jsonl`) con la sua fonte:
+la vedetta lo usa per decidere quando comprare, e ricontrolla ogni volo sorvegliato una volta al giorno.
+
+Finché le reti sono allenate sui prezzi inventati, con i prezzi veri Rondine non mostra il "prezzo giusto": sarebbe
+un confronto sbagliato.
 
 ## Cosa fa
 
@@ -33,11 +63,21 @@ C'è anche una versione online, solo con prezzi dimostrativi e senza Claude, che
   Aggiunge bagaglio, cambio d'aeroporto, notti e il rischio di perdere la coincidenza. Il treno o il bus fino
   all'aeroporto si conta solo se lo attivi in Impostazioni: di base non c'è. Poi mette le soluzioni in fila per
   costo vero: il prezzo più il valore del tuo tempo. Il hidden city non lo propone mai.
+- **La partenza**. Roma con gli aeroporti che raggiungi in treno, oppure qualsiasi città o aeroporto (Milano,
+  Napoli, Catania, Londra…), con gli aeroporti vicini come alternativa.
 - **Ovunque**. Le mete più economiche in un periodo, anche per un weekend: si parte giovedì, venerdì o sabato e si
-  torna domenica o lunedì. Si può restringere a una regione ("Ovunque in Asia").
-- **I periodi a parole** (`lib/periods.mjs`). Rondine capisce:
-  - weekend, mesi e stagioni;
-  - Natale, Capodanno, Pasqua e Ferragosto;
+  torna domenica o lunedì. Si restringe a un continente, a una zona o a un paese: "Ovunque in Asia", "nel Sud-est
+  asiatico", "ai Caraibi", "in Italia", "in Grecia". Con un'area scelta non c'è limite di distanza.
+- **Più tappe** (multitratta). Per esempio Roma → Tokyo → Bangkok → Roma, con le notti in ogni tappa. Rondine guarda
+  il calendario di ogni tratta, sceglie la combinazione di date che costa meno (spostando una tratta di un giorno se
+  conviene, e lo dice) e trova un volo per tratta.
+- **Confronta**. Ogni risultato si apre su Google Voli, Skyscanner, Kayak, Momondo, Aviasales, eDreams e sul sito
+  della compagnia.
+- **I periodi a parole** (`lib/periods.mjs`). Il menu Quando propone tutti i mesi dei prossimi dodici, le stagioni,
+  le feste e le date precise. Rondine capisce anche:
+  - weekend, mesi e stagioni, anche con l'anno ("dicembre 2027");
+  - Natale, Capodanno, Epifania, Pasqua, i ponti del 25 aprile, del 1° maggio, del 2 giugno, Ferragosto, Ognissanti
+    e l'Immacolata;
   - "prossima settimana" e "quando costa meno" (i prossimi sei mesi);
   - durate come "3-5 notti", "una settimana", "10 giorni" e "solo andata".
 - **La vedetta dei prezzi** (`lib/watch.mjs`). Sorveglia i voli che le chiedi. Ogni giro salva il prezzo con il
@@ -59,8 +99,13 @@ C'è anche una versione online, solo con prezzi dimostrativi e senza Claude, che
 
 ## Da dove vengono i prezzi
 
-Senza chiavi, Rondine usa un **mondo dimostrativo**: prezzi sintetici ma credibili, per provare tutto. Il sito lo
-dice sempre. I prezzi veri e quelli finti non si mescolano mai.
+Rondine sceglie da sola, oppure lo scegli tu in Impostazioni:
+
+1. le fonti con chiave, se ne hai collegata una;
+2. altrimenti il tuo Claude, se ha fatto l'accesso;
+3. altrimenti il **mondo dimostrativo**: prezzi inventati, calcolati con regole credibili (distanza, stagione,
+   giorno della settimana, tipo di compagnia, giorni alla partenza), solo per provare il sito. Il sito lo dice in
+   ogni risultato. I prezzi veri e quelli inventati non si mescolano mai.
 
 Le chiavi si inseriscono in **Impostazioni** e restano in `data/impostazioni.json`, sul Mac.
 
@@ -72,13 +117,16 @@ Le chiavi si inseriscono in **Impostazioni** e restano in `data/impostazioni.jso
 | Kiwi.com (Tequila) | scali fai da te già combinati, ricerche verso ovunque | solo per partner approvati |
 | Skyscanner (Partners API) | prezzi dal vivo e indicativi, anche verso ovunque | solo per partner approvati |
 
-Amadeus Self-Service ha chiuso a luglio 2026. Expedia e Rome2Rio danno accesso solo ai partner. Rondine non legge
-i siti che vietano l'accesso automatico. Gli adattatori di Kiwi e Skyscanner seguono la documentazione pubblica ma
-non sono stati provati con una chiave vera.
+Amadeus Self-Service ha chiuso a luglio 2026. Expedia e Rome2Rio danno accesso solo ai partner. Gli adattatori di
+Kiwi e Skyscanner seguono la documentazione pubblica ma non sono stati provati con una chiave vera.
 
-## Claude
+Dei siti più noti, Rondine non usa Skiplagged (vende hidden city), Hopper e Going (non hanno pagine da leggere) e
+Matrix ITA (non vuole accessi automatici). Le compagnie conosciute sono 125, ognuna con il suo sito ufficiale.
 
-Per la chat e il consiglio, accedi dal tuo terminale con:
+## La chat e il consiglio
+
+La chat e il consiglio usano la Messages API di Anthropic, non il tuo piano Claude. Per collegarli, accedi dal tuo
+terminale con:
 
 ```bash
 ant auth login
@@ -98,6 +146,8 @@ si riallenano su quelli.
 ```bash
 npm test
 ```
+
+I test non usano mai la rete né il tuo account: per la ricerca con Claude c'è un finto `claude` in `test/fixtures/`.
 
 La mappa del globo viene da Natural Earth 1:50m (pubblico dominio), tramite il pacchetto world-atlas:
 `vendor/countries-50m.json`. `npm run globo` la trasforma nei punti della terra (`public/globe-dots.json`) e nelle

@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+process.env.RONDINE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-claude-'));   // mai i dati veri
+process.env.RONDINE_CLAUDE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'finto-claude.mjs');
+const research = await import('../lib/research.mjs');
+const claude = await import('../lib/providers/claude-web.mjs');
+const { readObservations } = await import('../lib/store.mjs');
+
+test('trova il comando claude e legge l\'accesso', async () => { const s = await claude.status(true); assert.equal(s.ok, true); assert.equal(s.account, 'prova@example.com'); });
+test('una meta: andata, ritorno, fonti e storico', async () => {
+  const steps = [];
+  const r = await research.plan({ from: 'Roma', to: 'Bangkok', when: 'quando costa meno', nightsMin: 9, nightsMax: 12 }, (p) => steps.push(p.msg));
+  assert.ok(steps.some((m) => m.startsWith('Claude cerca:')) && steps.some((m) => m.startsWith('Claude legge')));
+  assert.equal(r.demo, false); assert.equal(r.by, 'claude');
+  assert.ok(r.candidates.length >= 2);
+  const c = r.candidates.find((x) => !x.rt); assert.ok(c.back, 'manca il ritorno'); assert.ok(c.back.tickets[0].link.startsWith('https://'));
+  assert.ok(r.candidates.some((x) => x.rt), 'manca il biglietto di andata e ritorno');
+  assert.ok(r.candidates.every((x) => x.fair == null), 'niente prezzo giusto da una rete allenata sui prezzi inventati');
+  assert.ok(r.notes[0].includes('Prezzi veri trovati dal tuo Claude'));
+  const obs = readObservations(); assert.ok(obs.length >= 5 && obs.every((o) => o.source.startsWith('claude:')));
+});
+test('ovunque: le mete con la fonte', async () => { const r = await research.explore({ from: 'Roma', to: 'Ovunque', when: 'un weekend' }); assert.equal(r.results[0].code, 'LIS'); assert.equal(r.results[0].source, 'Kayak'); });

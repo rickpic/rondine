@@ -6,7 +6,8 @@ import * as watch from './lib/watch.mjs';
 import * as P from './lib/providers/index.mjs';
 import { settings, saveSettings } from './lib/store.mjs';
 import { searchAirports, resolvePlace } from './lib/airports.mjs';
-import { HACKS, STOPOVERS } from './lib/hacks.mjs';
+import { HACKS, STOPOVERS, AIRLINE_SITES } from './lib/hacks.mjs';
+import { presets } from './lib/periods.mjs';
 
 brain.load();
 const OFF = 'versione online: Claude funziona solo avviando Rondine sul Mac';
@@ -23,12 +24,15 @@ export async function handle(url, init = {}) {
   const key = `${method} ${path}`;
   switch (key) {
     case 'GET /api/stato': return json({ ...P.status(), online: true, ai: { ok: false, why: OFF }, reti: brain.info(), dati: { source: 'demo', nObs: 0, nDays: 0 }, quote: { google: 0, googleMax: 0 }, consiglio: { membri: settings().councilMembers, disponibili: [] }, oggi: new Date().toISOString().slice(0, 10) });
+    case 'GET /api/periodi': return json(presets());
     case 'GET /api/aeroporti': return json(searchAirports(q.get('q') || '', 8));
     case 'POST /api/cerca': return ndjson(async (out) => {
       const num = (v) => (v === '' || v == null || !Number.isFinite(+v) ? undefined : +v);
-      const args = { to: String(b.to || ''), when: typeof b.when === 'string' ? b.when : undefined, start: isDate(b.start) ? b.start : undefined, end: isDate(b.end) ? b.end : undefined, weekend: !!b.weekend, oneWay: !!b.oneWay, nightsMin: num(b.nightsMin), nightsMax: num(b.nightsMax), bag: b.bag, risk: b.risk === 'basso' ? 'basso' : 'medio', flex: b.flex !== false };
-      const anywhere = !args.to || /^(ovunque|dovunque|qualsiasi|anywhere)/i.test(args.to.trim());
-      const r = anywhere ? await engine.explore(args, (p) => out({ t: 'progresso', ...p })) : await engine.plan(args, (p) => out({ t: 'progresso', ...p }));
+      const args = { from: typeof b.from === 'string' && b.from.trim() ? b.from : 'ROM', stops: Array.isArray(b.stops) ? b.stops : [], back: b.back !== false, to: String(b.to || ''), when: typeof b.when === 'string' ? b.when : undefined, start: isDate(b.start) ? b.start : undefined, end: isDate(b.end) ? b.end : undefined, weekend: !!b.weekend, oneWay: !!b.oneWay, nightsMin: num(b.nightsMin), nightsMax: num(b.nightsMax), bag: b.bag, risk: b.risk === 'basso' ? 'basso' : 'medio', flex: b.flex !== false };
+      const anywhere = engine.isAnywhere(args.to);
+      const prog = (p) => out({ t: 'progresso', ...p });
+      const r = b.mode === 'multi' ? await engine.multi(args, prog) : anywhere ? await engine.explore(args, prog) : await engine.plan(args, prog);
+      r.source = 'demo';
       out({ t: 'risultato', data: r });
     });
     case 'GET /api/calendario': { const p = resolvePlace(q.get('to') || ''); if (!p) return json({ error: 'meta non valida' }, 400); return json(await P.calendar({ from: 'ROM', to: p.code, start: q.get('start'), end: q.get('end') })); }
@@ -44,7 +48,7 @@ export async function handle(url, init = {}) {
     case 'POST /api/chat/nuova': return json({ ok: true });
     case 'GET /api/impostazioni': return json(impostazioni());
     case 'POST /api/impostazioni': { const { keys, councilMembers, ...rest } = b; saveSettings(rest); return json(impostazioni()); }
-    case 'GET /api/trucchi': return json({ hacks: HACKS, stopovers: STOPOVERS });
+    case 'GET /api/trucchi': return json({ hacks: HACKS, stopovers: STOPOVERS, sites: AIRLINE_SITES });
   }
   return json({ error: 'non trovato' }, 404);
 }

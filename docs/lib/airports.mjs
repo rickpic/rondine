@@ -196,3 +196,13 @@ export function transferBetween(a, b) {
 
 export function regionOf(code) { const a = BY_IATA.get(code) || AIRPORTS.find((x) => x.metro === code); return a?.region || null; }
 export function cityOf(code) { if (METROS[code]) return METROS[code]; return BY_IATA.get(code)?.city || code; }
+
+// La partenza: Roma (con gli aeroporti raggiungibili in treno) o qualsiasi città o aeroporto.
+// Ritorna { code, name, airports, main, alts, isRome, lon, lat }
+export function originOf(text) {
+  const p = resolvePlace(text || 'ROM'); if (!p || !p.airports?.length) return null;
+  const iatas = p.airports.map((a) => a.iata), main = p.airports[0], isRome = p.code === 'ROM' || iatas.some((c) => HOME.includes(c));
+  if (isRome) { const fco = BY_IATA.get('FCO'); return { code: 'ROM', name: 'Roma', airports: HOME, main: fco, alts: ALT_ORIGINS, isRome: true, lon: fco.lon, lat: fco.lat }; }
+  const alts = AIRPORTS.filter((a) => !iatas.includes(a.iata) && !(p.code && a.metro === p.code) && km(main, a) >= 60 && km(main, a) <= 320).sort((x, y) => km(main, x) - km(main, y)).map((a) => a.iata).slice(0, 5);
+  return { code: p.code, name: METROS[p.code] || main.city.replace(/ (Fiumicino|Ciampino|Malpensa|Linate|Bergamo|Heathrow|Gatwick|Stansted|Luton|Orly|Charles de Gaulle)$/, ''), airports: iatas, main, alts, isRome: false, lon: main.lon, lat: main.lat };
+}

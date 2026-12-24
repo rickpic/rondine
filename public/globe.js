@@ -21,7 +21,7 @@
       const prep = (flat) => { const v = new Float32Array((flat.length / 2) * 3); for (let i = 0, j = 0; i < flat.length; i += 2, j += 3) { const lo = flat[i] * RAD, la = flat[i + 1] * RAD; v[j] = Math.cos(la) * Math.cos(lo); v[j + 1] = Math.cos(la) * Math.sin(lo); v[j + 2] = Math.sin(la); } return v; };
       this.dv = prep(dots); this.coast = (lines?.coast || []).map(prep); this.border = (lines?.border || []).map(prep);
       this.center = [home[0] - 20, home[1] - 12]; this.markers = []; this.arcs = []; this.bird = null; this.mode = 'idle'; this.offsetX = 0;
-      this.anim = null; this.t0 = performance.now(); this.drag = null; this.label = ''; this.zoom = 1; this.pts = new Map();
+      this.anim = null; this.t0 = performance.now(); this.drag = null; this.label = ''; this.zoom = 1; this.pts = new Map(); this.homeName = 'Roma';
       this.resize(); new ResizeObserver(() => this.resize()).observe(canvas);
       canvas.addEventListener('pointerdown', (e) => { this.pts.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId); this.anim = null; this.startGesture(); });
       canvas.addEventListener('pointermove', (e) => {
@@ -109,7 +109,7 @@
       }
       // Roma
       const h = this.project(this.home[0], this.home[1]);
-      if (h.z > 0) { c.beginPath(); c.arc(h.x, h.y, 4.5, 0, TAU); c.fillStyle = this.accent; c.fill(); c.font = '600 12px Inter, -apple-system, sans-serif'; c.fillStyle = this.ink; c.fillText('Roma', h.x - 34, h.y + 4); }
+      if (h.z > 0) { c.beginPath(); c.arc(h.x, h.y, 4.5, 0, TAU); c.fillStyle = this.accent; c.fill(); c.font = '600 12px Inter, -apple-system, sans-serif'; c.fillStyle = this.ink; c.fillText(this.homeName, h.x - 9 - c.measureText(this.homeName).width, h.y + 4); }
       if (this.bird) this.drawBird(this.bird);
     }
     round(x, y, w, h, r) { const c = this.ctx; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -126,6 +126,7 @@
     }
     heading(a, b) { const p = this.project(...a), q = this.project(...b); return Math.atan2(q.y - p.y, q.x - p.x); }
     // ------------------------------------------------------------------ azioni
+    setHome(lon, lat, name) { this.home = [lon, lat]; this.homeName = name || this.homeName; this.kick(); }
     idle() { this.mode = 'idle'; this.paused = false; this.bird = null; this.kick(); }
     setMarkers(ms) { this.markers = ms || []; this.kick(); }
     clear() { this.arcs = []; this.markers = []; this.bird = null; this.kick(); }
@@ -147,13 +148,13 @@
       if (!reduce()) tick(); this.kick();
     }
     // la rondine vola lungo le tappe [[lon,lat], ...] e atterra sull'ultima. back: il ritorno, disegnato tratteggiato
-    fly(stops, { back = null, label = '', ms } = {}) {
+    fly(stops, { back = null, label = '', ms, markers = [] } = {}) {
       this.mode = 'route'; this.markers = []; this.label = label;
       const segs = []; for (let i = 0; i < stops.length - 1; i++) segs.push({ pts: this.path(stops[i], stops[i + 1]), progress: 0 });
       const backArcs = back ? back.slice(0, -1).map((s, i) => ({ pts: this.path(back[i], back[i + 1]), dash: [4, 5], color: '#9a9a9e', width: 1.5, alpha: .9, progress: 0 })) : [];
       this.arcs = [...segs, ...backArcs];
       const dest = stops.at(-1), total = segs.reduce((s, a) => s + a.pts.length, 0), dur = ms || Math.min(4200, 1600 + total * 14);
-      this.markers = [{ lon: dest[0], lat: dest[1], label, hi: true }];
+      this.markers = [...markers.map((m) => ({ ...m, hi: false })), { lon: dest[0], lat: dest[1], label, hi: true }];
       const view = this.fit([...stops, ...(back || [])]), c0 = [...this.center], z0 = this.zoom;
       if (reduce()) { segs.forEach((a) => (a.progress = 1)); backArcs.forEach((a) => (a.progress = 1)); this.center = view.center; this.setZoom(view.zoom); this.bird = { lon: dest[0], lat: dest[1], alt: 0, heading: -Math.PI / 2, scale: .8 }; this.kick(); return; }
       this.anim = {

@@ -24,10 +24,21 @@ export const SOURCES = {
   duffel: { name: 'Duffel', live: true, url: 'https://duffel.com', key: 'duffel', note: 'offerte prenotabili via NDC e GDS; cercare è gratis' },
   demo: { name: 'Mondo dimostrativo', live: false, note: 'prezzi sintetici per provare il sito: non sono prezzi reali' },
 };
+// il tuo Claude è pronto? Lo aggiorna il server (lib/providers/claude-web.mjs status)
+let claudeReady = false;
+export const setClaudeReady = (v) => { claudeReady = !!v; };
+// da dove vengono i prezzi: 'api' (chiavi), 'claude' (il tuo Claude sul web) o 'demo' (mondo dimostrativo)
+export function source() {
+  const s = settings(), k = s.keys, api = !!(k.serpapi || k.travelpayouts || k.duffel || k.kiwi || k.skyscanner), pref = s.priceSource || 'auto';
+  if (pref === 'demo') return 'demo';
+  if (pref === 'claude') return claudeReady ? 'claude' : api ? 'api' : 'demo';
+  if (pref === 'api') return api ? 'api' : claudeReady ? 'claude' : 'demo';
+  return api ? 'api' : claudeReady ? 'claude' : 'demo';
+}
 export function status() {
-  const s = settings(), k = s.keys;
-  const real = !!(k.serpapi || k.travelpayouts || k.duffel || k.kiwi || k.skyscanner);
-  return { demo: !real, sources: Object.entries(SOURCES).map(([id, v]) => ({ id, ...v, configured: id === 'demo' ? !real : !!k[v.key], used: id === 'google' ? quota('serpapi') : undefined, cap: id === 'google' ? s.maxSerpPerMonth : undefined })) };
+  const s = settings(), k = s.keys, src = source();
+  const real = src !== 'demo';
+  return { demo: !real, source: src, claude: { ready: claudeReady }, priceSource: s.priceSource || 'auto', sources: Object.entries(SOURCES).map(([id, v]) => ({ id, ...v, configured: id === 'demo' ? !real : !!k[v.key], used: id === 'google' ? quota('serpapi') : undefined, cap: id === 'google' ? s.maxSerpPerMonth : undefined })) };
 }
 export const isDemo = () => status().demo;
 const today = () => new Date().toISOString().slice(0, 10);

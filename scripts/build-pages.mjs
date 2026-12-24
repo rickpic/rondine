@@ -29,6 +29,9 @@ const V = Date.now().toString(36);
 html = html.replace('<link rel="stylesheet" href="styles.css">', `<link rel="stylesheet" href="styles.css?v=${V}">\n<meta name="robots" content="noindex">`)
   .replace('<script src="charts.js"></script>', `<script src="charts.js?v=${V}"></script>`).replace('<script src="globe.js"></script>', `<script src="globe.js?v=${V}"></script>`)
   .replace('src="static/boot.mjs"', `src="static/boot.mjs?v=${V}"`);
+// verifica del sito per Travelpayouts (solo nella copia pubblica, non nel sito sul Mac)
+const TRAVELPAYOUTS = "<script nowprocket data-noptimize=\"1\" data-cfasync=\"false\" data-wpfc-render=\"false\" seraph-accel-crit=\"1\" data-no-defer=\"1\" data-cmp-ab=\"2\">\n  (function () {\n      var script = document.createElement(\"script\");\n      script.async = 1;\n      script.setAttribute(\"data-cmp-ab\",\"2\");\n      script.src = 'https://emrldtp.com/NjI0MjI0.js?t=624224';\n      document.head.appendChild(script);\n  })();\n</script>\n";
+html = html.replace('</head>', TRAVELPAYOUTS + '</head>');
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 console.log('docs/ pronta:', fs.readdirSync(OUT).join(' '), `· reti in ${reti.seconds} s`);

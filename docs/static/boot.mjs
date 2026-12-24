@@ -5,7 +5,7 @@ try {
   const r = await fetch('data/prezzi.json?t=' + Date.now(), { cache: 'no-store' });
   if (r.ok) {
     const snap = await r.json(), age = (Date.now() - Date.parse(snap.at + 'T00:00:00Z')) / 864e5;
-    if (age <= 4) {
+    if (age <= 14) {   // i prezzi studiati restano validi fino a due settimane (ogni prezzo dice quando è stato visto)
       globalThis.__RONDINE_PREZZI = snap;
       const rows = [];
       for (const f of (snap.storico || []).slice(-4)) { const t = await fetch('data/storico/' + f).then((x) => (x.ok ? x.text() : '')).catch(() => ''); for (const line of t.split('\n')) if (line.trim()) try { rows.push(JSON.parse(line)); } catch {} }

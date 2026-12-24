@@ -8,7 +8,10 @@
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
     "globo": "node scripts/build-globe.mjs",
-    "online": "node scripts/build-pages.mjs"
+    "online": "node scripts/build-pages.mjs",
+    "studia": "node scripts/studia.mjs",
+    "pubblica": "node scripts/pubblica.mjs",
+    "raccogli": "node scripts/raccogli.mjs"
   },
   "engines": {
     "node": ">=22"

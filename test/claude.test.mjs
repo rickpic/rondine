@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.env.RONDINE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-claude-'));   // mai i dati veri
+process.env.RONDINE_STUDIO = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-studio-'));   // né i dati di studio
 process.env.RONDINE_CLAUDE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'finto-claude.mjs');
 const research = await import('../lib/research.mjs');
 const claude = await import('../lib/providers/claude-web.mjs');

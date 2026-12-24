@@ -2,8 +2,8 @@
   "origine": "ROM",
   "mesi": 3,
   "mete": ["LON", "PAR", "BCN", "LIS", "AMS", "ATH", "NYC", "TYO", "BKK", "DXB", "MAD", "BER"],
-  "perGiorno": 5,
+  "perGiorno": 2,
   "ovunque": true,
-  "giorniValidi": 3,
-  "gruppi": []
+  "giorniValidi": 7,
+  "gruppi": ["google", "kayak", "meta", "lowcost"]
 }

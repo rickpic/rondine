@@ -11,6 +11,24 @@ import * as engine from './lib/engine.mjs';
 import * as research from './lib/research.mjs';
 import * as claudeWeb from './lib/providers/claude-web.mjs';
 import { presets } from './lib/periods.mjs';
+import * as studio from './lib/studio.mjs';
+import { cityOf } from './lib/airports.mjs';
+
+// ------------------------------------------------------------------ i dati di studio e gli aggiornamenti in tempo reale
+// Gli stessi file del sito online (docs/data). Quando cambiano (li ho studiati in chat, o è arrivata la raccolta delle 7:01)
+// il server li ricarica e avvisa il browser, che si aggiorna da solo. Lo stesso quando cambia una pagina del sito.
+const live = new Set();
+const tell = (m) => { const line = `data: ${JSON.stringify(m)}\n\n`; for (const r of live) r.write(line); };
+function loadStudio() {
+  const s = studio.load(); studio.expire(s);
+  const has = Object.values(s.routes || {}).some((v) => v.items?.length) || s.anywhere?.rows?.length;
+  globalThis.__RONDINE_PREZZI = s;   // anche vuoti: le mete non studiate si chiedono in chat
+  return has ? s : null;
+}
+const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
+const onStudio = debounce(() => { const s = loadStudio(); log(`dati di studio ricaricati: ${s ? Object.keys(s.routes).length + ' rotte' : 'vuoti'}`); tell({ t: 'prezzi', at: s?.at || null, mete: (s?.mete || []).map(cityOf) }); }, 400);
+const onPage = debounce(() => tell({ t: 'pagina' }), 250);
+const watchDir = (d, f) => { try { fs.mkdirSync(d, { recursive: true }); fs.watch(d, { recursive: true }, f); } catch (e) { log('non riesco a sorvegliare', d, e.message); } };
 import * as watch from './lib/watch.mjs';
 import * as agent from './lib/agent.mjs';
 import * as council from './lib/council.mjs';
@@ -28,22 +46,31 @@ const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 
 function stato() {
   const s = settings(), st = P.status();
-  return { ...st, ai: null, reti: brain.info(), dati: brain.dataSourceFor(), quote: { google: quota('serpapi'), googleMax: s.maxSerpPerMonth }, consiglio: { membri: s.councilMembers, disponibili: council.available() }, oggi: new Date().toISOString().slice(0, 10) };
+  const sn = P.snap();
+  return { ...st, raccolta: sn ? { at: sn.at, origin: sn.origin, mete: (sn.mete || []).map((m) => ({ code: m, name: cityOf(m) })), ovunque: !!sn.anywhere } : null, ai: null, reti: brain.info(), dati: brain.dataSourceFor(), quote: { google: quota('serpapi'), googleMax: s.maxSerpPerMonth }, consiglio: { membri: s.councilMembers, disponibili: council.available() }, oggi: new Date().toISOString().slice(0, 10) };
 }
 function impostazioni() { const s = settings(); return { ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([k, v]) => [k, { set: !!v, masked: masked(v) }])) }; }
 
 const routes = {
   'GET /api/stato': async (req, res) => { const again = new URL(req.url, 'http://x').searchParams.has('ricontrolla'); const cs = await claudeWeb.status(again); P.setClaudeReady(cs.ok); const s = stato(); s.ai = await agent.aiStatus(again); s.claudeWeb = { ...cs, groups: claudeWeb.SOURCE_GROUPS.map(({ id, name, sites }) => ({ id, name, sites })) }; send(res, 200, s); },
   'GET /api/periodi': (req, res) => send(res, 200, presets()),
+  'GET /api/dal-vivo': (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' }); res.write(': ciao\n\n');
+    live.add(res); const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clearInterval(ping); live.delete(res); });
+  },
   'GET /api/aeroporti': (req, res, q) => send(res, 200, searchAirports(q.get('q') || '', 8)),
   'POST /api/cerca': async (req, res, q, b) => {
     const out = stream(res), num = (v) => (v === '' || v == null || !Number.isFinite(+v) ? undefined : +v);
     const args = { from: typeof b.from === 'string' && b.from.trim() ? b.from.slice(0, 60) : 'ROM', stops: Array.isArray(b.stops) ? b.stops.slice(0, 6).map((x) => ({ to: String(x?.to || '').slice(0, 60), nights: num(x?.nights) })) : [], back: b.back !== false, to: String(b.to || '').slice(0, 80), when: typeof b.when === 'string' ? b.when.slice(0, 120) : undefined, start: isDate(b.start) ? b.start : undefined, end: isDate(b.end) ? b.end : undefined, weekend: !!b.weekend, oneWay: !!b.oneWay, nightsMin: num(b.nightsMin), nightsMax: num(b.nightsMax), bag: ['zaino', 'trolley', 'stiva'].includes(b.bag) ? b.bag : undefined, risk: b.risk === 'basso' ? 'basso' : 'medio', hourValue: num(b.hourValue), flex: b.flex !== false, region: typeof b.region === 'string' ? b.region : undefined };
     try {
       const cs = await claudeWeb.status(); P.setClaudeReady(cs.ok);
-      const viaClaude = P.source() === 'claude', E = viaClaude ? research : engine, prog = (p) => out({ t: 'progresso', ...p });
-      const r = b.mode === 'multi' ? await E.multi(args, prog) : engine.isAnywhere(args.to) ? await E.explore(args, prog) : await E.plan(args, prog);
-      r.source = P.source();
+      // "Fai cercare al tuo Claude adesso": per una meta non ancora studiata, una ricerca col tuo Claude (usa il tuo piano)
+      const viaClaude = (b.force === 'claude' && cs.ok) || P.source() === 'claude', studied = !viaClaude && P.source() === 'raccolta';
+      const E = viaClaude ? research : engine, prog = (p) => out({ t: 'progresso', ...p }), anywhere = engine.isAnywhere(args.to);
+      const r = b.mode === 'multi' ? await E.multi(args, prog) : anywhere ? (studied ? studio.explore(P.snap(), args) : await E.explore(args, prog)) : await E.plan(args, prog);
+      r.source = viaClaude ? 'claude' : P.source();
+      if (studied && !anywhere && b.mode !== 'multi') studio.decorate(r, P.snap());
       out({ t: 'risultato', data: r });
     } catch (e) { out({ t: 'errore', msg: e.message }); log('cerca', e.stack); }
     res.end();
@@ -126,5 +153,8 @@ const server = http.createServer(async (req, res) => {
 
 if (!brain.load()) { log('nessuna rete salvata: alleno sul mondo dimostrativo'); brain.startTraining(); }
 claudeWeb.status().then((cs) => { P.setClaudeReady(cs.ok); log(cs.ok ? `il tuo Claude è pronto per cercare i prezzi (${cs.bin})` : `il tuo Claude non è pronto: ${cs.why}`); });
+loadStudio();
+watchDir(studio.DIR, onStudio);
+watchDir(PUB, onPage);
 watch.start();
 server.listen(PORT, HOST, () => { log(`Rondine è su http://localhost:${PORT}`); console.log(`\n  Rondine è su http://localhost:${PORT}\n`); });

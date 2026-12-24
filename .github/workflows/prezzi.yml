@@ -1,10 +1,11 @@
-# Rondine — ogni mattina il tuo Claude cerca i prezzi veri da Roma e li pubblica sul sito online.
+# Rondine — ogni mattina alle 7:01, appena riparte il limite del piano, il tuo Claude cerca i prezzi veri da Roma
+# e li aggiunge ai dati di studio (docs/data), gli stessi che usa Rondine in locale. Il sito online li mostra.
 # Serve il segreto CLAUDE_CODE_OAUTH_TOKEN, creato sul Mac con "claude setup-token" (vedi LEGGIMI.md).
 # Senza il segreto la raccolta non parte e il sito resta con i prezzi inventati.
 name: Prezzi veri
 on:
   schedule:
-    - cron: '17 5 * * *'   # ogni giorno alle 6:17 ora italiana (7:17 con l'ora legale)
+    - cron: '1 6 * * *'   # 6:01 UTC: le 7:01 in Italia d'inverno (le 8:01 con l'ora legale)
   workflow_dispatch:
 permissions:
   contents: write
@@ -37,7 +38,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/data
           if git diff --cached --quiet; then echo "Niente di nuovo da pubblicare."; exit 0; fi
-          git commit -m "Prezzi veri del $(date -u +%F)"
-          git pull --rebase --autostash
+          git commit -m "Prezzi raccolti del $(date -u +%F)"
+          git pull --rebase --autostash   # se nel frattempo hai pubblicato prezzi studiati in locale
           git push
           gh api -X POST "repos/${{ github.repository }}/pages/builds" > /dev/null || true

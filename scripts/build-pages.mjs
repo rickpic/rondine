@@ -11,7 +11,7 @@ fs.mkdirSync(path.join(OUT, 'static'), { recursive: true });
 const copy = (from, to) => fs.cpSync(path.join(ROOT, from), path.join(OUT, to), { recursive: true });
 copy('public', '.');
 copy('lib', 'lib');
-for (const f of ['agent.mjs', 'council.mjs', 'train-worker.mjs', 'research.mjs', 'providers/claude-web.mjs']) fs.rmSync(path.join(OUT, 'lib', f), { force: true });   // Claude e l'addestramento restano sul Mac   // Claude e l'addestramento restano sul Mac
+for (const f of ['agent.mjs', 'council.mjs', 'train-worker.mjs', 'research.mjs', 'studio.mjs', 'providers/claude-web.mjs']) fs.rmSync(path.join(OUT, 'lib', f), { force: true });   // Claude e l'addestramento restano sul Mac   // Claude e l'addestramento restano sul Mac
 for (const f of fs.readdirSync(path.join(ROOT, 'static'))) copy(path.join('static', f), path.join(f === 'api.mjs' ? '.' : 'static', f));
 // le reti: allenate apposta sul mondo dimostrativo, mai sui prezzi veri
 const reti = await new Promise((res, rej) => {

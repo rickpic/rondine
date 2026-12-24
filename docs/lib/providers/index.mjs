@@ -28,6 +28,7 @@ export const SOURCES = {
 // I prezzi raccolti ogni giorno dal tuo Claude (scripts/raccogli.mjs), che il sito online carica all'avvio.
 // Le rotte sono "ROM-BKK" e "BKK-ROM"; ogni rotta ha i suoi biglietti, con la data e la fonte.
 export const snap = () => globalThis.__RONDINE_PREZZI || null;
+const hasStudy = () => { const s = snap(); return !!s && (Object.values(s.routes || {}).some((v) => v.items?.length) || !!s.anywhere?.rows?.length); };
 function snapItems(from, to) {
   const s = snap(); if (!s) return [];
   const keys = [`${from}-${to}`]; for (const a of expand(from)) for (const b of expand(to)) keys.push(`${a}-${b}`);
@@ -43,10 +44,11 @@ export const setClaudeReady = (v) => { claudeReady = !!v; };
 export function source() {
   const s = settings(), k = s.keys, api = !!(k.serpapi || k.travelpayouts || k.duffel || k.kiwi || k.skyscanner), pref = s.priceSource || 'auto';
   if (pref === 'demo') return 'demo';
-  if (!api && snap()) return 'raccolta';   // il sito online con i prezzi raccolti ogni giorno dal tuo Claude
+  // i prezzi studiati (in chat, dalla raccolta, dal tuo Claude): il sito risponde da lì, senza consumare il piano a ogni ricerca
+  if (!api && pref !== 'claude' && (hasStudy() || (snap() && claudeReady))) return 'raccolta';
   if (pref === 'claude') return claudeReady ? 'claude' : api ? 'api' : 'demo';
   if (pref === 'api') return api ? 'api' : claudeReady ? 'claude' : 'demo';
-  return api ? 'api' : claudeReady ? 'claude' : 'demo';
+  return api ? 'api' : 'demo';   // il tuo Claude cerca dal sito solo se lo scegli ("Il tuo Claude sul web") o premi il pulsante
 }
 export function status() {
   const s = settings(), k = s.keys, src = source();

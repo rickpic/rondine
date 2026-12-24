@@ -66,13 +66,25 @@ la vedetta lo usa per decidere quando comprare, e ricontrolla ogni volo sorvegli
 Finché le reti sono allenate sui prezzi inventati, con i prezzi veri Rondine non mostra il "prezzo giusto": sarebbe
 un confronto sbagliato.
 
+## Studiare con Claude in chat (come in Vedetta)
+
+Il modo principale per avere prezzi veri: apri questo progetto in Claude Code e chiedi, per esempio, "studia i voli
+Roma–Lisbona per febbraio". Claude cerca con i suoi strumenti (comparatori, agenzie, siti delle compagnie), salva le
+offerte con `npm run studia` e il sito in locale **si aggiorna da solo in tempo reale**: compare un avviso e la
+ricerca aperta si rifà con i prezzi nuovi. Con `npm run pubblica` gli stessi dati vanno online.
+
+I dati di studio sono `docs/data/prezzi.json` (le offerte valide, ognuna con fonte e giorno in cui è stata vista) e
+`docs/data/storico/` (ogni prezzo visto): **sono gli stessi file per il sito in locale e per quello online**, e li
+usano anche la vedetta e le reti. In locale il sito risponde da lì, subito e senza consumare il piano; per una meta
+non ancora studiata ti propone di chiederla in chat, oppure un pulsante per farla cercare al tuo Claude sul momento.
+
 ## I prezzi veri sul sito online: la raccolta giornaliera
 
-Ogni mattina alle 6:17 GitHub esegue `.github/workflows/prezzi.yml`: installa Claude Code e, con il tuo codice di
+Ogni mattina alle 7:01 (6:01 UTC, appena riparte il limite del piano) GitHub esegue `.github/workflows/prezzi.yml`: installa Claude Code e, con il tuo codice di
 accesso, lancia `scripts/raccogli.mjs`. Il tuo Claude (con tutti i gruppi di fonti insieme) cerca le mete più
 economiche da Roma e, a rotazione, andata e ritorno per alcune mete nei prossimi tre mesi. I risultati finiscono in
-`docs/data/prezzi.json` (i prezzi validi degli ultimi tre giorni) e in `docs/data/storico/` (ogni prezzo visto), e
-il sito online li usa da solo. Le mete, quante al giorno e i gruppi si scelgono in `scripts/raccolta.json`.
+`docs/data/prezzi.json` e in `docs/data/storico/`, aggiunti a quelli studiati in chat (non li cancella), e il sito
+online li usa da solo. Per non esaurire il piano fa 2 mete al giorno più Ovunque, con 4 gruppi di fonti: 12 sessioni. Le mete, quante al giorno e i gruppi si scelgono in `scripts/raccolta.json`.
 
 Per attivarla, una volta sola, nel Terminale del Mac (dopo aver installato Claude Code):
 

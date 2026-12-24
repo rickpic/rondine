@@ -9,8 +9,8 @@
   const pct = (v, d = 0) => (v == null || !isFinite(v) ? '—' : `${(v < 0 ? MINUS : '')}${Math.abs(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d })}%`);
   const sgnPct = (v, d = 0) => (v == null || !isFinite(v) ? '—' : `${v > 0 ? '+' : v < 0 ? MINUS : ''}${Math.abs(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d })}%`);
   const hm = (min) => { min = Math.round(min); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h${m ? ` ${String(m).padStart(2, '0')} min` : ''}` : `${m} min`; };
-  const day = (iso) => new Date(iso.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const dayShort = (iso) => new Date(iso.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const day = (iso) => !iso ? 'data da scegliere' : new Date(iso.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const dayShort = (iso) => !iso ? 'data da scegliere' : new Date(iso.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const monthName = (ym) => new Date(ym + '-15T12:00:00Z').toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const hhmm = (s) => (s || '').slice(11, 16);
   const DAY = 864e5, dnum = (s) => Math.floor(Date.parse(s.slice(0, 10) + 'T00:00:00Z') / DAY), dstr = (n) => new Date(n * DAY).toISOString().slice(0, 10);
@@ -53,7 +53,8 @@
   }
   // da dove vengono i prezzi di questo risultato
   function sourceBanner(r) {
-    if (r.source === 'raccolta') { const x = r.research || {}; return `<p class="notice good">Prezzi veri raccolti dal tuo Claude il ${esc(dayShort(x.raccolta || ''))}${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}. Si aggiornano ogni mattina, solo per le mete raccolte: per qualsiasi altra meta avvia Rondine sul Mac.</p>`; }
+    if (r.source === 'raccolta' && !r.research?.raccolta) return '';
+    if (r.source === 'raccolta') { const x = r.research || {}, fonti = x.sources?.length ? x.sources : (x.consulted || []).slice(0, 6); return `<p class="notice good">Prezzi veri studiati il ${esc(dayShort(x.raccolta || ''))}${fonti.length ? ' su ' + fonti.map(esc).join(', ') : ''}. ${S.stato?.online ? 'Si aggiornano ogni mattina, solo per le mete studiate.' : 'Per una meta nuova chiedi a Claude in chat di studiarla.'} Controlla il prezzo dal link prima di pagare.</p>`; }
     if (r.source === 'claude' || r.by === 'claude') { const x = r.research || {}; return `<p class="notice good">Prezzi veri trovati dal tuo Claude sul web${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}: ${x.groups?.length ? x.groups.length + ' Claude insieme, ' : ''}${x.searches || 0} ricerche, ${x.fetches || 0} pagine lette${x.failed?.length ? ` (non riusciti: ${x.failed.map(esc).join(', ')})` : ''}. Controlla il prezzo dal link prima di pagare.</p>`; }
     if (r.demo) return `<p class="notice bad">Prezzi inventati per provare Rondine: non sono offerte vere. ${S.stato?.online ? 'Per i prezzi veri avvia Rondine sul Mac e collega il tuo Claude.' : '<a class="link" href="#/impostazioni">Collega il tuo Claude o una fonte</a> per i prezzi veri.'}</p>`;
     return `<p class="notice good">Prezzi veri dalle fonti collegate.</p>`;
@@ -64,10 +65,11 @@
   async function refreshStato(force) {
     try { S.stato = await api('api/stato' + (force ? '?ricontrolla' : '')); } catch { return; }
     const pill = $('#demo-pill'), src = S.stato.source || (S.stato.demo ? 'demo' : 'api');
-    pill.hidden = false; pill.textContent = src === 'demo' ? 'Prezzi inventati' : src === 'claude' ? 'Prezzi veri: il tuo Claude' : src === 'raccolta' ? `Prezzi veri del ${dayShort(S.stato.raccolta.at)}` : 'Prezzi veri';
+    pill.hidden = false; pill.textContent = src === 'demo' ? 'Prezzi inventati' : src === 'claude' ? 'Prezzi veri: il tuo Claude' : src === 'raccolta' ? (S.stato.raccolta?.at ? `Prezzi veri ${S.stato.online ? 'del' : 'studiati il'} ${dayShort(S.stato.raccolta.at)}` : 'Prezzi veri da studiare') : 'Prezzi veri';
     pill.className = `pill ${src === 'demo' ? 'warn' : 'pos'}`; pill.title = src === 'demo' ? 'I prezzi sono inventati per provare Rondine: collega il tuo Claude o una fonte' : 'Da dove vengono i prezzi';
-    const ai = $('#ai-pill'); ai.hidden = S.stato.ai?.ok; ai.textContent = 'AI spenta';
-    if (!S.stato.ai?.ok) ai.title = `Claude non è collegato: ${S.stato.ai?.why || ''}`;
+    // la chat e il consiglio hanno un accesso loro (la Messages API): i prezzi col tuo Claude funzionano anche senza
+    const ai = $('#ai-pill'); ai.hidden = S.stato.ai?.ok; ai.textContent = 'Chat spenta';
+    if (!S.stato.ai?.ok) ai.title = `La chat e il consiglio non sono collegati (${S.stato.ai?.why || ''}). Le ricerche dei prezzi non c'entrano: usano il tuo Claude.`;
   }
   window.addEventListener('scroll', () => $('#bar').classList.toggle('scrolled', scrollY > 4), { passive: true });
   $('#menu-btn').addEventListener('click', () => { const n = $('#nav'), open = !n.classList.contains('open'); n.classList.toggle('open', open); $('#menu-btn').setAttribute('aria-expanded', open); });
@@ -220,16 +222,36 @@
     S.q = q; store.set('q2', q); S.busy = true; const go = $('#go'); go.disabled = true; go.textContent = 'Cerco…';
     if (q.trip === 'multi' && q.stops.length < 1) { panel.innerHTML = `<div class="p-head"><h1>Più tappe</h1></div><p class="muted">Scrivi almeno una tappa.</p>`; S.busy = false; go.disabled = false; go.textContent = 'Cerca'; return; }
     const anywhere = isAny(q.to), title = q.trip === 'multi' ? [q.from, ...q.stops.map((x) => x.to), ...(q.back ? [q.from] : [])].map(esc).join(' → ') : anywhere ? esc(q.to || 'Ovunque') : `${esc(q.from)} → ${esc(q.to)}`;
-    panel.innerHTML = `<div class="p-head"><h1>${title}</h1><p class="sub">${esc(q.when)} · ${esc((TRIPS[q.trip] || TRIPS['4-8'])[0].toLowerCase())}</p></div><ul class="steps" id="steps"><li class="now">La rondine parte</li></ul>`;
+    panel.innerHTML = `<div class="p-head"><h1>${title}</h1><p class="sub">${esc(q.when)} · ${esc((TRIPS[q.trip] || TRIPS['4-8'])[0].toLowerCase())}</p></div><div class="prog" id="prog"><div class="prog-bar" role="progressbar" aria-label="Avanzamento della ricerca" aria-valuemin="0" aria-valuemax="100" aria-valuenow="3"><i style="width:3%"></i></div><p class="prog-lab" id="prog-lab">La rondine parte</p></div>`;
     globe?.searching(true);
-    const steps = [], drawSteps = () => { const s = $('#steps'); if (s) s.innerHTML = steps.map((x, i) => `<li class="${i === steps.length - 1 ? 'now' : 'done'}">${esc(x)}</li>`).join(''); };
+    // una barra sola: quanto manca, non l'elenco di ogni sito letto
+    const P = { pct: 3, total: 0, done: 0, steps: 0 };
+    const PHASE = { calendario: [18, 'Guardo il calendario dei prezzi'], date: [32, 'Scelgo i giorni migliori'], ricerche: [50, "Cerco i voli dell'andata"], ritorno: [78, 'Cerco il ritorno'], ovunque: [45, 'Confronto le mete'], tratta: [60, 'Combino le tratte'], voli: [85, 'Cerco i voli di ogni tratta'] };
+    const progress = (m) => {
+      let label = null;
+      if (m.step === 'claude') {
+        if (m.kind === 'inizio') { P.total = m.total || 1; label = `Il tuo Claude verifica ${P.total} gruppi di fonti`; }
+        else if (m.kind === 'fatto') { P.done++; label = `Il tuo Claude verifica le fonti · ${P.done} di ${P.total || '?'} gruppi fatti`; }
+        else if (m.kind === 'cerca' || m.kind === 'legge') P.steps++;
+        const t = P.total || 9, est = (P.done + Math.min((t - P.done) * .8, Math.max(0, P.steps / 10 - P.done) * .8)) / t;
+        P.pct = Math.max(P.pct, 6 + 88 * Math.min(1, est));
+      } else if (PHASE[m.step]) { P.pct = Math.max(P.pct, PHASE[m.step][0]); label = PHASE[m.step][1]; }
+      const bar = $('#prog .prog-bar'); if (!bar) return;
+      bar.querySelector('i').style.width = P.pct.toFixed(0) + '%'; bar.setAttribute('aria-valuenow', P.pct.toFixed(0));
+      if (label) $('#prog-lab').textContent = label;
+    };
     try {
       await ndjson('api/cerca', bodyOf(q, extra), (m) => {
-        if (m.t === 'progresso') { steps.push(m.msg); drawSteps(); }
+        if (m.t === 'progresso') progress(m);
         else if (m.t === 'risultato') { S.plan = m.data; S.sel = 0; S.xsel = 0; store.set('plan2', m.data); globe?.searching(false); renderResult(); showOnGlobe(); }
         else if (m.t === 'errore') { globe?.searching(false); globe?.idle(); panel.innerHTML = `<div class="p-head"><h1>Non ci sono riuscito</h1></div><p class="err">${esc(m.msg)}</p><button class="btn small" id="retry">Riprova</button>`; $('#retry')?.addEventListener('click', () => runSearch(q, extra)); }
       });
-    } catch (e) { globe?.searching(false); panel.innerHTML = `<div class="p-head"><h1>Rondine non risponde</h1></div><p class="err">${esc(e.message)}. Il server è acceso?</p>`; }
+    } catch (e) {
+      globe?.searching(false); console.error(e);
+      const down = e instanceof TypeError && /fetch|network|load failed/i.test(e.message);
+      panel.innerHTML = down ? `<div class="p-head"><h1>Rondine non risponde</h1></div><p class="err">Il server non risponde: è acceso? Riavvialo con Avvia Rondine.command.</p>` : `<div class="p-head"><h1>Non riesco a mostrare il risultato</h1></div><p class="err">${esc(e.message)}</p><p class="muted">La ricerca è finita e i prezzi trovati sono salvati: è un errore della pagina. Riprova, e se torna dimmelo.</p><button class="btn small" id="retry">Riprova</button>`;
+      $('#retry')?.addEventListener('click', () => runSearch(q, extra));
+    }
     S.busy = false; const g = $('#go'); if (g) { g.disabled = false; g.textContent = 'Cerca'; }
   }
   // la rotta della soluzione scelta, sul globo
@@ -321,7 +343,7 @@
     if (!r.candidates.length) {
       const ro = S.stato?.raccolta?.origin;
       if (r.source === 'raccolta' && ro && r.home?.code !== ro.code) { panel.innerHTML = head + `<p class="muted">La raccolta giornaliera del tuo Claude parte da ${esc(ro.name)}: da ${esc(r.home?.name || '')} qui non ci sono prezzi veri. Per partire da un'altra città avvia Rondine sul Mac.</p><div class="ideas"><button class="btn small" id="use-origin">Parti da ${esc(ro.name)}</button></div>`; $('#use-origin').addEventListener('click', () => { $('#q-from').value = ro.name; runSearch(); }); return; }
-      if (r.source === 'raccolta') { panel.innerHTML = head + `<p class="muted">${esc(r.place.name)} non è tra le mete che il tuo Claude raccoglie ogni giorno, o non ha prezzi in questo periodo. Le mete raccolte:</p><div class="ideas">${(r.collected || []).map((m) => `<button class="btn small" data-meta="${esc(m.code)}">${esc(m.name)}</button>`).join('')}</div>`; for (const b of $$('[data-meta]', panel)) b.addEventListener('click', () => { $('#q-to').value = b.textContent; runSearch({ ...readQ(), to: b.dataset.meta }); }); return; }
+      if (r.source === 'raccolta') { const local = !S.stato?.online, ready = local && S.stato?.claudeWeb?.ok; panel.innerHTML = head + `<p class="muted">${esc(r.place.name)} non è ancora studiata, o non ha prezzi in questo periodo.${local ? ` Chiedi a Claude in chat: «studia i voli per ${esc(r.place.name)}». Il sito si aggiorna da solo quando ha finito.` : ''}</p>${ready ? `<div class="ideas"><button class="btn small" id="force-claude">Fai cercare al tuo Claude adesso</button></div><p class="faint" style="font-size:12px">Usa il tuo piano Claude: uno o due minuti.</p>` : ''}${(r.collected || []).length ? '<p class="muted">Le mete studiate:</p>' : ''}<div class="ideas">${(r.collected || []).map((m) => `<button class="btn small" data-meta="${esc(m.code)}">${esc(m.name)}</button>`).join('')}</div>`; for (const b of $$('[data-meta]', panel)) b.addEventListener('click', () => { $('#q-to').value = b.textContent; runSearch({ ...readQ(), to: b.dataset.meta }); }); $('#force-claude')?.addEventListener('click', () => runSearch(S.q, { force: 'claude' })); return; }
       panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>`; return;
     }
     const c = r.candidates[S.sel] || r.candidates[0], first = c.out.tickets[0].legs[0], lastL = c.out.tickets.at(-1).legs.at(-1);
@@ -380,10 +402,10 @@
     const tripTxt = r.trip.oneWay ? 'solo andata' : r.trip.weekend ? 'partenza gio-sab, ritorno dom o lun' : `${r.trip.nightsMin}-${r.trip.nightsMax} notti`;
     const sel = r.results[S.xsel || 0], home = r.home || { lon: 12.25, lat: 41.8 };
     panel.innerHTML = `<div class="p-head"><h1>Ovunque${r.area ? ' ' + esc(r.area.label) : ''}</h1><p class="sub">da ${esc(r.home?.name || 'Roma')} · ${esc(r.period.label)} · ${esc(tripTxt)} · ${r.tried} mete${r.by === 'claude' ? ' trovate' : ' provate'}</p></div>${sourceBanner(r)}
-      ${sel ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${esc(dayShort(sel.out.date))}${sel.back ? ` → ${esc(dayShort(sel.back.date))}, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''} · ${r.ground ? 'stimato con bagaglio e treno' : 'stimato con il bagaglio'}</div></div>
-      <div class="answer-actions" style="margin-top:14px"><button class="btn primary" id="x-go">Vedi come arrivarci</button><span class="saved">poi provo i trucchi su quelle date</span></div>` : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
+      ${sel ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${sel.out.date ? esc(dayShort(sel.out.date)) : 'Date da scegliere'}${sel.back?.date ? ` → ${esc(dayShort(sel.back.date))}${sel.nights != null ? `, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''}` : ''} · ${r.ground ? 'stimato con bagaglio e treno' : 'stimato con il bagaglio'}${sel.link ? ` · <a class="link" href="${esc(sel.link)}" target="_blank" rel="noopener">${esc(sel.source || 'fonte')}</a>${sel.exact ? '' : ' (indicativo)'}` : ''}</div></div>
+      <div class="answer-actions" style="margin-top:14px"><button class="btn primary" id="x-go">Vedi come arrivarci</button><span class="saved">${sel.out.date ? 'poi provo i trucchi su quelle date' : 'nel periodo che hai scelto'}</span></div>` : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
       <h2 class="p-sec">Le mete, dalla più economica</h2>
-      <div class="sols">${r.results.map((x, i) => `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)} · ${esc(dayShort(x.out.date))}${x.back ? ` → ${esc(dayShort(x.back.date))}` : ''} · ${esc(x.out.carriers.slice(0, 2).join(' + ') || '—')}${x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${eur(x.total)}<small>${x.source ? esc(x.source) + (x.exact ? '' : ', indicativo') : 'voli ' + eur(x.price)}</small></span></button>`).join('')}</div>
+      <div class="sols">${r.results.map((x, i) => `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)}${x.out.date ? ` · ${esc(dayShort(x.out.date))}` : ''}${x.back?.date ? ` → ${esc(dayShort(x.back.date))}` : ''}${(x.out.carriers || []).length ? ` · ${esc(x.out.carriers.slice(0, 2).join(' + '))}` : ''}${x.out.stops == null ? '' : x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${eur(x.total)}<small>${x.source ? esc(x.source) + (x.exact ? '' : ', indicativo') : 'voli ' + eur(x.price)}</small></span></button>`).join('')}</div>
       <p class="faint" style="font-size:12px;margin:10px 0 0">Il totale stima il bagaglio${r.ground ? ' e il treno per Fiumicino o Ciampino' : ''}. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
     for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); const x = r.results[S.xsel]; globe?.fly([[home.lon, home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [home.lon, home.lat]] : null, label: `${x.name} ${eur(x.total)}` }); });
     $('#x-go')?.addEventListener('click', () => {
@@ -665,7 +687,7 @@
       <div>
       ${s.online ? '' : `<div class="set"><div class="lab"><h2>Da dove vengono i prezzi</h2><p>Il tuo Claude cerca i prezzi sul web come faresti tu: Google Voli, Skyscanner, Kayak, Momondo, Kiwi, agenzie e siti delle compagnie, e ti dà ogni prezzo con il link della pagina. Usa i limiti del tuo piano Claude e ci mette uno o due minuti a ricerca. Ogni prezzo trovato resta nello storico della vedetta.</p></div>
         <form class="panel" id="f-source">
-          <div class="radios" role="radiogroup" aria-label="Fonte dei prezzi">${[['auto', 'Scegli tu', 'Le fonti con chiave se ce ne sono, se no il tuo Claude, se no i prezzi inventati'], ['claude', 'Il tuo Claude sul web', 'Prezzi veri trovati da Claude, con la fonte'], ['api', 'Solo le fonti con chiave', 'Aviasales, Google Flights (SerpApi), Duffel, Kiwi, Skyscanner'], ['demo', 'Prezzi inventati', 'Per provare Rondine senza spendere niente']].map(([v, n, h]) => `<label class="radio"><input type="radio" name="priceSource" value="${v}" ${(s.priceSource || 'auto') === v ? 'checked' : ''}><span><b>${n}</b><small>${h}</small></span></label>`).join('')}</div>
+          <div class="radios" role="radiogroup" aria-label="Fonte dei prezzi">${[['auto', 'I prezzi studiati', 'Quelli che Claude studia in chat e la raccolta delle 7:01: il sito risponde subito e non consuma il piano. Per una meta nuova chiedila in chat'], ['claude', 'Il tuo Claude a ogni ricerca', 'Prezzi veri cercati sul momento da Claude, con la fonte: uno o due minuti e un po\' del tuo piano ogni volta'], ['api', 'Solo le fonti con chiave', 'Aviasales, Google Flights (SerpApi), Duffel, Kiwi, Skyscanner'], ['demo', 'Prezzi inventati', 'Per provare Rondine senza spendere niente']].map(([v, n, h]) => `<label class="radio"><input type="radio" name="priceSource" value="${v}" ${(s.priceSource || 'auto') === v ? 'checked' : ''}><span><b>${n}</b><small>${h}</small></span></label>`).join('')}</div>
           <div class="key-row"><div class="h">Il tuo Claude ${st.claudeWeb?.ok ? '<span class="pill pos">Pronto</span>' : '<span class="pill warn">Non pronto</span>'}</div>
             ${st.claudeWeb?.ok ? `<span class="help">Uso ${esc(st.claudeWeb.bin)}${st.claudeWeb.account ? ', account ' + esc(st.claudeWeb.account) : ''}.</span>` : `<span class="help">${esc(st.claudeWeb?.why || 'non controllato')}. Nel Terminale, una volta sola:</span>
             <ol class="steps-n"><li>Installa Claude Code: <code>curl -fsSL https://claude.ai/install.sh | bash</code></li><li>Accedi con il tuo account Claude: <code>claude auth login</code></li><li>Torna qui e premi Ricontrolla.</li></ol>`}</div>
@@ -715,12 +737,31 @@
     bindRetry(() => impostazioni(el));
   }
 
+  // ------------------------------------------------------------------ dal vivo
+  // Il server avvisa quando cambiano i dati di studio (li ho studiati in chat, o è arrivata la raccolta) o una pagina.
+  function toast(text) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = text; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 5200); }
+  function dalVivo() {
+    if (S.stato?.online || !window.EventSource) return;
+    const es = new EventSource('api/dal-vivo');
+    es.onmessage = async (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'pagina') { location.reload(); return; }
+      if (m.t === 'prezzi') {
+        await refreshStato(); toast(m.mete?.length ? `Prezzi studiati aggiornati: ${m.mete.slice(0, 6).join(', ')}${m.mete.length > 6 ? '…' : ''}` : 'Prezzi studiati aggiornati');
+        const v = (location.hash.slice(2).split('?')[0] || 'cerca');
+        if (v === 'cerca' && S.plan && S.q && !S.busy && (S.plan.source === 'raccolta' || S.plan.demo)) runSearch(S.q);
+        else if (v === 'vedetta' || v === 'reti') route();
+      }
+    };
+  }
+
   // ------------------------------------------------------------------ avvio
   (async () => {
     await refreshStato();
     try { S.hacks = await api('api/trucchi'); } catch {}
     if (S.plan && S.plan.query?.start < today()) { S.plan = null; store.set('plan2', null); }
     route();
+    dalVivo();
     setInterval(() => refreshStato(), 60000);
   })();
 })();

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-raccolta-'));
 process.env.RONDINE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-dati-'));   // mai i dati veri
+process.env.RONDINE_STUDIO = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-studio-'));   // né i dati di studio
 
 test('la raccolta scrive i prezzi di oggi e lo storico, e scarta le offerte di altre rotte', () => {
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'raccogli.mjs')], { env: { ...process.env, RONDINE_CLAUDE: path.join(ROOT, 'test', 'fixtures', 'finto-claude.mjs'), RONDINE_RACCOLTA_OUT: OUT, RONDINE_METE: 'BKK,LON' }, stdio: 'pipe' });

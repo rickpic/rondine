@@ -1,0 +1,47 @@
+// Rondine — come si leggono i prezzi studiati: "ovunque" e le informazioni sulla fonte di un risultato.
+// Senza moduli di Node, così lo usano allo stesso modo il server sul Mac e il sito online nel browser.
+'use strict';
+import { originOf, cityOf, BY_IATA, AIRPORTS, km } from './airports.mjs';
+import { bagCost, carrierName } from './hacks.mjs';
+import { resolveWhen, resolveTrip, nightsFor, isWeekendStart } from './periods.mjs';
+import { areaFrom } from './engine.mjs';
+const DAY = 864e5, today = () => new Date().toISOString().slice(0, 10);
+const air = (c) => BY_IATA.get(c) || AIRPORTS.find((a) => a.metro === c);
+
+// "ovunque" con i prezzi studiati: le rotte studiate (andata e ritorno veri) e le mete viste sui comparatori
+export function explore(snap, q) {
+  const t0 = today(), area = areaFrom(q.to), bag = q.bag || 'trolley';
+  const when = q.start ? resolveWhen({ start: q.start, end: q.end || q.start }, t0) : resolveWhen(q.when || '', t0);
+  const trip = resolveTrip(typeof q.when === 'string' ? q.when : '', { oneWay: q.oneWay, nightsMin: q.nightsMin, nightsMax: q.nightsMax });
+  if (when.weekend || q.weekend) { trip.weekend = true; if (q.nightsMin == null) Object.assign(trip, { nightsMin: 1, nightsMax: 3 }); }
+  const start = when.windows[0]?.start || t0, end = when.windows.slice(0, 6).at(-1)?.end || t0;
+  const O = originOf(q.from || 'ROM'), home = O.main;
+  const ok = (a) => a && (!area || area.test(a)), bags = (c, long) => bagCost(c, bag, long);
+  const best = new Map(), put = (row) => { if (!best.has(row.code) || best.get(row.code).total > row.total) best.set(row.code, row); };
+  for (const m of snap.mete || []) {
+    const a = air(m); if (!ok(a)) continue; const long = km(home, a) >= 4200;
+    const outs = (snap.routes[`${O.code}-${m}`]?.items || []).filter((it) => !it.roundTrip && it.legs[0].dep.slice(0, 10) >= start && it.legs[0].dep.slice(0, 10) <= end && (!trip.weekend || isWeekendStart(it.legs[0].dep.slice(0, 10))));
+    const backs = snap.routes[`${m}-${O.code}`]?.items || [];
+    for (const o of outs) {
+      const d = o.legs[0].dep.slice(0, 10), ob = o.price + bags(o.carriers[0], long);
+      if (trip.oneWay) { put({ code: m, o, total: ob, b: null, nights: null }); continue; }
+      const ns = trip.weekend ? nightsFor(d, trip) : Array.from({ length: trip.nightsMax - trip.nightsMin + 1 }, (_, i) => trip.nightsMin + i);
+      for (const n of ns) for (const b of backs) { const bd = b.legs[0].dep.slice(0, 10), gap = (Date.parse(bd) - Date.parse(d)) / DAY; if (Math.abs(gap - n - (long ? 1 : 0)) > 1) continue; put({ code: m, o, b, total: ob + b.price + bags(b.carriers[0], long), nights: gap }); }
+    }
+  }
+  const rows = [...best.values()].map(({ code, o, b, total, nights }) => { const a = air(code); return { code, name: cityOf(code), country: a.country, region: a.region, lon: a.lon, lat: a.lat, km: Math.round(km(home, a)), total: Math.round(total), price: o.price + (b?.price || 0), out: { date: o.legs[0].dep.slice(0, 10), price: o.price, stops: o.stops, carriers: o.carriers.map(carrierName) }, back: b ? { date: b.legs[0].dep.slice(0, 10), price: b.price, stops: b.stops, carriers: b.carriers.map(carrierName) } : null, nights, source: o.sourceName, link: o.link, exact: o.exact && (!b || b.exact) }; });
+  if (O.code === (snap.origin?.code || 'ROM')) for (const x of snap.anywhere?.rows || []) {
+    const a = air(x.code); if (!ok(a) || best.has(x.code) || (x.date && (x.date < start || x.date > end))) continue; const long = km(home, a) >= 4200;
+    const total = Math.round(x.price * (x.returnDate || trip.oneWay ? 1 : 2) + bags(long ? 'TK' : 'FR', long) * (trip.oneWay ? 1 : 2));
+    rows.push({ code: x.code, name: x.name, country: x.country, region: x.region, lon: x.lon, lat: x.lat, km: Math.round(km(home, a)), total, price: x.price, out: { date: x.date, price: x.price, stops: null, carriers: x.airline ? [x.airline] : [] }, back: x.returnDate ? { date: x.returnDate, price: null, carriers: [] } : null, nights: x.date && x.returnDate ? Math.round((Date.parse(x.returnDate) - Date.parse(x.date)) / DAY) : null, source: x.source + (x.returnDate || trip.oneWay ? '' : ', ritorno stimato'), link: x.link, exact: false });
+  }
+  rows.sort((a, b) => a.total - b.total).forEach((x, i) => { x.rank = i + 1; });
+  return { kind: 'ovunque', by: 'claude', source: 'raccolta', ground: false, query: { ...q, bag, start, end }, period: { kind: when.kind, label: when.label, weekend: !!trip.weekend }, trip, region: area?.id || null, area: area ? { id: area.id, label: area.label } : null, results: rows.slice(0, 40), demo: false, tried: rows.length, home: { code: O.code, name: O.name, lon: O.lon, lat: O.lat }, research: { raccolta: snap.anywhere?.at || snap.at, consulted: snap.consulted } };
+}
+// le informazioni di studio da attaccare a un risultato (fonte, quando, quali mete sono studiate)
+export function decorate(r, snap) {
+  const dest = r.place?.code, o = r.home?.code || 'ROM', route = dest ? snap.routes?.[`${o}-${dest}`] : null;
+  r.by = 'claude'; r.demo = false; r.collected = (snap.mete || []).map((m) => ({ code: m, name: cityOf(m) }));
+  r.research = { raccolta: route?.at || snap.at, consulted: route?.consulted || snap.consulted, sources: [...new Set((r.candidates || []).flatMap((c) => [...c.out.tickets, ...(c.back?.tickets || [])].map((t) => t.sourceName)).filter(Boolean))] };
+  return r;
+}

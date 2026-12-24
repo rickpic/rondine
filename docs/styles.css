@@ -399,3 +399,15 @@ main.full { max-width: none; padding: 0; }
 .sbar .ac-list li > span:first-child { white-space: nowrap; }
 
 .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 14px; margin: 6px 0; }
+
+/* ---------- la barra di avanzamento della ricerca ---------- */
+.prog { margin-top: 6px; }
+.prog-bar { height: 8px; border-radius: 999px; background: var(--raised); overflow: hidden; }
+.prog-bar i { display: block; height: 100%; width: 3%; background: var(--accent); border-radius: 999px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.prog-lab { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .prog-bar i { transition: none; } }
+
+/* ---------- l'avviso dei prezzi studiati ---------- */
+.toast { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translate(-50%, 16px); background: var(--raised); color: var(--text); border-radius: 999px; padding: 10px 18px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

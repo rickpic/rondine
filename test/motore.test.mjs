@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 process.env.RONDINE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-test-'));   // mai i dati veri
+process.env.RONDINE_STUDIO = fs.mkdtempSync(path.join(os.tmpdir(), 'rondine-studio-'));   // né i dati di studio
 const engine = await import('../lib/engine.mjs');
 const world = await import('../lib/world.mjs');
 const { HACKS } = await import('../lib/hacks.mjs');

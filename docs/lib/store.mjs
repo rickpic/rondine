@@ -52,8 +52,14 @@ export function appendObservations(rows) {
   if (!rows.length) return;
   fs.appendFileSync(OBS, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
+const parseLines = (t) => t.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+// i prezzi visti sul Mac, più lo storico dei dati di studio (docs/data/storico), gli stessi del sito online
 export function readObservations() {
-  try { return fs.readFileSync(OBS, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
+  let out = []; try { out = parseLines(fs.readFileSync(OBS, 'utf8')); } catch {}
+  const dir = process.env.RONDINE_STUDIO || path.join(ROOT, 'docs', 'data', 'storico');
+  const sdir = process.env.RONDINE_STUDIO ? path.join(dir, 'storico') : dir;
+  try { for (const f of fs.readdirSync(sdir).filter((x) => x.endsWith('.jsonl')).sort()) out.push(...parseLines(fs.readFileSync(path.join(sdir, f), 'utf8'))); } catch {}
+  return out;
 }
 
 // ------------------------------------------------------------------ quante ricerche a pagamento abbiamo usato

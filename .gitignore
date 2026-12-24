@@ -1,5 +1,5 @@
 # i tuoi dati restano sul Mac: chiavi, prezzi visti, voli sorvegliati, reti allenate
-data/
+/data/
 node_modules/
 .taste-skill/inspect/
 .DS_Store

@@ -432,3 +432,17 @@ main.full { max-width: none; padding: 0; }
 .p-close { position: sticky; top: 0; float: right; z-index: 3; width: 36px; height: 36px; margin: -6px -8px 0 8px; border: 0; border-radius: 999px; background: var(--raised); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; transition: background .15s, transform .1s; }
 .p-close:hover { background: var(--active); } .p-close:active { transform: scale(.94); }
 .p-close:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
+
+/* ---------- dove prenotare: un biglietto, un pulsante ---------- */
+.bk-note { margin: 6px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+.book { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.book li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--raised); }
+.bk-what { display: grid; gap: 2px; min-width: 0; font-size: 14px; line-height: 20px; }
+.bk-what b { font-weight: 600; }
+.bk-what small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bk-go { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; }
+/* ---------- Ovunque: i prezzi «da» si vedono diversi a colpo d'occhio ---------- */
+.answer-top.soft .what { max-width: 52ch; }
+.soft-price { font-size: 20px; line-height: 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sol.soft .w, .sol.soft .v { color: var(--muted); }
+.sol.soft .v { font-weight: 400; }

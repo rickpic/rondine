@@ -30,7 +30,7 @@
     if (buf.trim()) on(JSON.parse(buf));
   }
 
-  const S = { stato: null, hacks: null, plan: store.get('plan2', null), sel: 0, q: store.get('q2', null), chat: [], chatId: 'c' + Date.now().toString(36), busy: false, council: null, tab: 'claude', watchSel: null, showAdd: false };
+  const S = { stato: null, hacks: null, plan: store.get('plan2', null), prev: store.get('prev2', null), sel: 0, q: store.get('q2', null), chat: [], chatId: 'c' + Date.now().toString(36), busy: false, council: null, tab: 'claude', watchSel: null, showAdd: false };
   const KIND = { 'biglietto-unico': 'Un biglietto solo', 'altro-aeroporto': 'Parti da un altro aeroporto', 'fai-da-te': 'Due biglietti, scalo fai da te' };
   const hackName = (id) => S.hacks?.hacks.find((h) => h.id === id)?.name || id;
   const city = (c) => S.plan?.names?.[c] || c;
@@ -59,21 +59,49 @@
   // la ricerca esatta di questa soluzione (aeroporti e date): sul sito della compagnia quando si sa come, se no su Kayak
   function exactHref(F, T, dep, ret, carrier) {
     if (!F || !T || !dep) return null;
-    if (carrier === 'FR') return { href: `https://www.ryanair.com/it/it/trip/flights/select?adults=1&teens=0&children=0&infants=0&dateOut=${dep}&dateIn=${ret || ''}&isConnectedFlight=false&discount=0&isReturn=${ret ? 'true' : 'false'}&promoCode=&originIata=${F}&destinationIata=${T}`, label: 'Prenota questi voli su Ryanair' };
-    if (['W6', 'W4', 'W9', 'W1'].includes(carrier)) return { href: `https://wizzair.com/it-it/booking/select-flight/${F}/${T}/${dep}/${ret || 'null'}/1/0/0/null`, label: 'Prenota questi voli su Wizz Air' };
-    if (carrier === 'U2') return { href: `https://www.easyjet.com/it/buy/flights?dep=${F}&dest=${T}&dd=${dep}${ret ? `&rd=${ret}` : ''}&apax=1&cpax=0&ipax=0&isOneWay=${ret ? 'off' : 'on'}`, label: 'Prenota questi voli su easyJet' };
-    return { href: `https://www.kayak.it/flights/${F}-${T}/${dep}${ret ? '/' + ret : ''}?sort=price_a`, label: 'Cerca questi voli su Kayak' };
-  }
-  function bookHref(t, dep, ret) {
-    const l0 = t?.legs?.[0], l1 = t?.legs?.at(-1);
-    return exactHref(l0?.from, l1?.to, dep, ret, t?.carriers?.[0]) || (t?.link ? { href: t.link, label: `Vai a prenotare su ${t.sourceName || host(t.link)}` } : null);
+    if (carrier === 'FR') return { href: `https://www.ryanair.com/it/it/trip/flights/select?adults=1&teens=0&children=0&infants=0&dateOut=${dep}&dateIn=${ret || ''}&isConnectedFlight=false&discount=0&isReturn=${ret ? 'true' : 'false'}&promoCode=&originIata=${F}&destinationIata=${T}`, label: 'Prenota su Ryanair' };
+    if (['W6', 'W4', 'W9', 'W1'].includes(carrier)) return { href: `https://wizzair.com/it-it/booking/select-flight/${F}/${T}/${dep}/${ret || 'null'}/1/0/0/null`, label: 'Prenota su Wizz Air' };
+    if (carrier === 'U2') return { href: `https://www.easyjet.com/it/buy/flights?dep=${F}&dest=${T}&dd=${dep}${ret ? `&rd=${ret}` : ''}&apax=1&cpax=0&ipax=0&isOneWay=${ret ? 'off' : 'on'}`, label: 'Prenota su easyJet' };
+    return { href: `https://www.kayak.it/flights/${F}-${T}/${dep}${ret ? '/' + ret : ''}?sort=price_a`, label: 'Cerca su Kayak' };
   }
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'il sito'; } };
+  const apName = (c) => S.plan?.apts?.[c] || city(c);
+  // i biglietti da comprare: uno per ogni biglietto vero, con i suoi aeroporti e la sua data (come i "biglietti separati" di Google Voli)
+  function ticketsOf(c) {
+    const d = (t) => t.legs[0].dep.slice(0, 10);
+    if (c.rt || c.back?.unknown) { const t = c.out.tickets[0]; return [{ dir: 'Andata e ritorno, un solo biglietto', t, from: t.legs[0].from, to: t.legs.at(-1).to, dep: d(t), ret: c.back?.date || c.back?.dep?.slice(0, 10) || null }]; }
+    const rows = [], add = (p, dir) => (p?.tickets || []).forEach((t, i) => rows.push({ dir: p.tickets.length > 1 ? `${dir}, biglietto ${i + 1} di ${p.tickets.length}` : dir, t, from: t.legs[0].from, to: t.legs.at(-1).to, dep: d(t), ret: null }));
+    add(c.out, 'Andata'); add(c.back, 'Ritorno'); return rows;
+  }
+  function bookingHTML(c) {
+    const rows = ticketsOf(c); if (!rows.length) return '';
+    const o = c.out.tickets[0].legs[0].from, back = c.back && !c.back.unknown ? c.back.tickets.at(-1)?.legs.at(-1)?.to : null;
+    const note = back && back !== o ? `Parti da ${esc(apName(o))} e torni a ${esc(apName(back))}. ` : '';
+    const many = rows.length > 1 ? `Sono ${rows.length} biglietti separati: comprali uno per uno, ognuno dal suo pulsante.` : '';
+    return `<h2 class="p-sec">Dove prenotare</h2>${note || many ? `<p class="bk-note">${note}${many}</p>` : ''}<ol class="book">${rows.map((x) => {
+      const k = exactHref(x.from, x.to, x.dep, x.ret, x.t.carriers?.[0]);
+      return `<li><div class="bk-what"><b>${esc(x.dir)}</b><span>${esc(apName(x.from))} → ${esc(apName(x.to))} · ${esc((x.t.carriers || []).map(airline).join(' + '))}</span><small>${esc(dayShort(x.dep))}${x.ret ? ' → ' + esc(dayShort(x.ret)) : ''}${x.t.price ? ' · ' + eur(x.t.price) : ''}</small></div>`
+        + `<div class="bk-go">${k ? `<a class="btn primary small" href="${esc(k.href)}" target="_blank" rel="noopener">${esc(k.label)}</a>` : ''}<a class="link" href="${esc(gfLink(x.from, x.to, x.dep, x.ret))}" target="_blank" rel="noopener">Google Voli</a>${x.t.link ? `<a class="link" href="${esc(x.t.link)}" target="_blank" rel="noopener">Prezzo visto su ${esc(x.t.sourceName || host(x.t.link))}</a>` : ''}</div></li>`;
+    }).join('')}</ol>`;
+  }
+  // i confronti: un andata e ritorno solo se si torna dagli stessi aeroporti, se no una ricerca per tratta
+  function compareHTML(c) {
+    const f = c.out.tickets[0].legs[0], l = c.out.tickets.at(-1).legs.at(-1), dep = c.dep.slice(0, 10);
+    if (!c.back) return compareLinks(f.from, l.to, dep, null, f.carrier);
+    const rd = c.back.date || c.back.dep?.slice(0, 10);
+    if (c.back.unknown || !c.back.tickets?.length) return compareLinks(f.from, l.to, dep, rd, f.carrier);
+    const bf = c.back.tickets[0].legs[0], bl = c.back.tickets.at(-1).legs.at(-1);
+    if (bf.from === l.to && bl.to === f.from) return compareLinks(f.from, l.to, dep, rd, f.carrier);
+    return compareLinks(f.from, l.to, dep, null, f.carrier, "Confronta l'andata su") + compareLinks(bf.from, bl.to, rd, null, bf.carrier, 'Confronta il ritorno su');
+  }
+  // Ovunque: una meta è "ferma" se il prezzo è stato visto con la data (e con il ritorno, se lo vuoi); se no è solo un «da»
+  const firmRow = (x) => !x.partial && !x.undated;
   // da dove vengono i prezzi di questo risultato
   function sourceBanner(r) {
+    const softN = r.kind === 'ovunque' ? (r.results || []).filter((x) => !firmRow(x)).length : 0, mix = softN ? ` Per ${r.results.length - softN} mete ho visto un prezzo con la data; per le altre ${softN} solo un «da» letto su pagine generiche.` : '';
     if (r.source === 'raccolta' && !r.research?.raccolta) return '';
-    if (r.source === 'raccolta') { const x = r.research || {}, fonti = x.sources?.length ? x.sources : (x.consulted || []).slice(0, 6); return `<p class="notice good">Prezzi veri studiati il ${esc(dayShort(x.raccolta || ''))}${fonti.length ? ' su ' + fonti.map(esc).join(', ') : ''}. ${S.stato?.online ? 'Si aggiornano ogni mattina, solo per le mete studiate.' : 'Per una meta nuova chiedi a Claude in chat di studiarla.'} Controlla il prezzo dal link prima di pagare.</p>`; }
-    if (r.source === 'claude' || r.by === 'claude') { const x = r.research || {}; return `<p class="notice good">Prezzi veri trovati dal tuo Claude sul web${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}: ${x.groups?.length ? x.groups.length + ' Claude insieme, ' : ''}${x.searches || 0} ricerche, ${x.fetches || 0} pagine lette${x.failed?.length ? ` (non riusciti: ${x.failed.map(esc).join(', ')})` : ''}. Controlla il prezzo dal link prima di pagare.</p>`; }
+    if (r.source === 'raccolta') { const x = r.research || {}, fonti = x.sources?.length ? x.sources : (x.consulted || []).slice(0, 6); return `<p class="notice good">${softN ? 'Prezzi studiati' : 'Prezzi veri studiati'} il ${esc(dayShort(x.raccolta || ''))}${fonti.length ? ' su ' + fonti.map(esc).join(', ') : ''}. ${S.stato?.online ? 'Si aggiornano ogni mattina, solo per le mete studiate.' : 'Per una meta nuova chiedi a Claude in chat di studiarla.'}${mix} Controlla il prezzo dal link prima di pagare.</p>`; }
+    if (r.source === 'claude' || r.by === 'claude') { const x = r.research || {}; return `<p class="notice good">${softN ? 'Prezzi trovati' : 'Prezzi veri trovati'} dal tuo Claude sul web${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}: ${x.groups?.length ? x.groups.length + ' Claude insieme, ' : ''}${x.searches || 0} ricerche, ${x.fetches || 0} pagine lette${x.failed?.length ? ` (non riusciti: ${x.failed.map(esc).join(', ')})` : ''}.${mix} Controlla il prezzo dal link prima di pagare.</p>`; }
     if (r.demo) return `<p class="notice bad">Prezzi inventati per provare Rondine: non sono offerte vere. ${S.stato?.online ? 'Per i prezzi veri avvia Rondine sul Mac e collega il tuo Claude.' : '<a class="link" href="#/impostazioni">Collega il tuo Claude o una fonte</a> per i prezzi veri.'}</p>`;
     return `<p class="notice good">Prezzi veri dalle fonti collegate.</p>`;
   }
@@ -181,7 +209,7 @@
     $('#p-close')?.addEventListener('click', () => {
       if (S.ctrl) { S.ctrl.abort(); S.ctrl = null; S.busy = false; const g = $('#go'); if (g) g.textContent = 'Cerca'; }
       if (S.prev?.plan) {
-        const pv = S.prev; S.prev = null; S.plan = pv.plan; S.q = pv.q; S.xsel = pv.xsel; store.set('plan2', S.plan); store.set('q2', S.q);
+        const pv = S.prev; S.prev = null; store.set('prev2', null); S.plan = pv.plan; S.q = pv.q; S.xsel = pv.xsel; store.set('plan2', S.plan); store.set('q2', S.q);
         if (S.q?.to != null) $('#q-to').value = S.q.to; renderResult(); showOnGlobe(); return;
       }
       S.plan = null; store.set('plan2', null); globe?.clear(); globe?.idle(); globe?.world(); renderStart();
@@ -254,7 +282,7 @@
     return { from: q.from, to: q.to || 'Ovunque', when: q.start ? undefined : q.when, start: q.start || undefined, end: q.end || undefined, oneWay: q.trip === 'solo', weekend: q.trip === 'weekend' || /weekend|wk\b|fine settimana/i.test(q.when), nightsMin: q.trip === 'solo' ? undefined : t[1], nightsMax: q.trip === 'solo' ? undefined : t[2], bag: q.bag, risk: q.self ? 'medio' : 'basso', ...extra };
   }
   async function runSearch(override, extra, { keepBack = false } = {}) {
-    if (!keepBack) S.prev = null;
+    if (!keepBack) { S.prev = null; store.set('prev2', null); }
     // una ricerca nuova ferma quella in corso (e, sul server, i Claude che stava usando)
     if (S.busy && S.ctrl) S.ctrl.abort();
     const ctrl = (S.ctrl = new AbortController()), mine = () => S.ctrl === ctrl;
@@ -308,7 +336,7 @@
       if (pts.length > 1) globe.fly(pts, { label: r.total != null ? `${eur(r.total)} in tutto` : '', markers: marks }); else { globe.clear(); globe.idle(); globe.world(); }
       return;
     }
-    if (r.kind === 'ovunque') { globe.explore(r.results.slice(0, 30).map((x) => ({ lon: x.lon, lat: x.lat, label: `${x.name} ${eur(x.total)}` }))); return; }
+    if (r.kind === 'ovunque') { globe.explore(r.results.slice(0, 30).map((x) => ({ lon: x.lon, lat: x.lat, label: `${x.name} ${firmRow(x) ? eur(x.total) : 'da ' + eur(x.price)}` }))); return; }
     const c = r.candidates[S.sel] || r.candidates[0]; if (!c) { globe.idle(); return; }
     const co = (k) => r.coords?.[k], stops = [co(c.out.tickets[0].legs[0].from), ...c.out.tickets.flatMap((t) => t.legs.map((l) => co(l.to)))].filter(Boolean);
     const back = c.back && !c.back.unknown ? [co(c.back.tickets[0].legs[0].from), ...c.back.tickets.flatMap((t) => t.legs.map((l) => co(l.to)))].filter(Boolean) : c.back ? [...stops].reverse() : null;
@@ -422,8 +450,9 @@
       <div class="lane-key"><span><i style="background:var(--accent)"></i>In volo</span>${r.ground ? '<span><i style="background:#9a9a9e"></i>Treno o bus</span>' : ''}<span><i style="background:var(--raised)"></i>Aeroporto e scali</span></div>
       <div class="pills" style="margin-top:16px">${c.hacks.map((h) => `<span class="pill">${esc(hackName(h))}</span>`).join('')}</div>
       ${c.notes.length ? `<ul class="steps" style="margin-top:14px">${c.notes.map((n) => `<li class="done">${esc(n)}</li>`).join('')}</ul>` : ''}
-      <div class="answer-actions">${((b) => (b ? `<a class="btn primary" href="${esc(b.href)}" target="_blank" rel="noopener">${esc(b.label)}</a>` : ''))(bookHref(c.out.tickets[0], c.dep.slice(0, 10), c.back ? (c.back.date || c.back.dep?.slice(0, 10)) : null))}${c.back && !c.back.unknown && c.back.tickets?.[0] && c.back.tickets[0].carriers[0] !== c.out.tickets[0].carriers[0] ? ((b) => (b ? `<a class="btn small" href="${esc(b.href)}" target="_blank" rel="noopener">Il ritorno: ${esc(b.label.replace(/^Prenota questi voli su |^Cerca questi voli su /, ''))}</a>` : ''))(bookHref(c.back.tickets[0], c.back.date || c.back.dep?.slice(0, 10), null)) : ''}${c.out.tickets[0].link ? `<a class="link" href="${esc(c.out.tickets[0].link)}" target="_blank" rel="noopener">Prezzo visto su ${esc(c.out.tickets[0].sourceName || host(c.out.tickets[0].link))}</a>` : ''}<button class="btn small" id="watch-it">Sorveglia il prezzo</button><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
-      ${compareLinks(first.from, lastL.to, c.dep.slice(0, 10), c.back ? (c.back.date || c.back.dep?.slice(0, 10)) : null, first.carrier)}
+      ${bookingHTML(c)}
+      <div class="answer-actions"><button class="btn small" id="watch-it">Sorveglia il prezzo</button><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
+      ${compareHTML(c)}
       <section id="verdict" class="p-block"><h2 class="p-sec">Compro adesso o aspetto?</h2><span class="ph" style="height:40px"></span></section>
       <section class="p-block"><h2 class="p-sec">Quando partire <span class="right">${esc(dayShort(r.query.start))} – ${esc(dayShort(r.query.end))}</span></h2>${calendarHTML(r)}</section>
       <section class="p-block"><h2 class="p-sec">Tutte le soluzioni <span class="right">${r.candidates.length} da ${r.searches} ricerche</span></h2>
@@ -464,22 +493,31 @@
       ${r.options.length > 1 ? `<section class="p-block"><h2 class="p-sec">Altre date <span class="right">stima dai calendari</span></h2><div class="sols">${r.options.map((o, i) => `<div class="sol${i === 0 ? ' sel' : ''}" style="cursor:default"><span class="rk">${i + 1}</span><span class="w">${o.dates.map((d) => esc(dayShort(d))).join(' · ')}</span><span class="v">${eur(o.est)}<small>solo voli</small></span></div>`).join('')}</div></section>` : ''}`;
   }
   // ------------------------------------------------------------------ il pannello di "ovunque"
+  function exploreHero(r, sel) {
+    const firm = firmRow(sel), src = sel.source?.split(',')[0] || (sel.link ? host(sel.link) : ''), seen = sel.seen ? ` il ${esc(dayShort(sel.seen))}` : '';
+    const srcA = sel.link ? `<a class="link" href="${esc(sel.link)}" target="_blank" rel="noopener">${esc(src || 'fonte')}</a>` : esc(src);
+    const when = sel.out.date ? esc(dayShort(sel.out.date)) + (sel.back?.date ? ` → ${esc(dayShort(sel.back.date))}${sel.nights != null ? `, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''}` : '') : 'senza data';
+    const top = firm
+      ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${when} · ${r.trip.oneWay ? 'solo andata' : 'andata e ritorno'}, ${r.ground ? 'bagaglio e treno compresi' : 'bagaglio compreso'}${src ? ` · visto${seen} su ${srcA}${sel.exact ? '' : ' (indicativo)'}` : ''}</div></div>`
+      : `<div class="answer-top soft"><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br><span class="soft-price">da circa ${eur(sel.price)}, ${sel.partial ? 'solo andata' : r.trip.oneWay ? 'solo andata' : 'andata e ritorno'}${sel.undated ? ', senza data' : ` il ${esc(dayShort(sel.out.date))}`}</span>${src ? ` · visto${seen} su ${srcA}` : ''}<br><span class="faint">È il prezzo minimo di una pagina generica, non un'offerta${sel.partial ? ', e il ritorno non l\'ho visto' : ''}. Il prezzo vero lo cerco quando apri la meta.</span></div></div>`;
+    const go = sel.link ? `<a class="btn small" href="${esc(sel.link)}" target="_blank" rel="noopener">${sel.exact && sel.out.date ? 'Vai a prenotare su ' : 'Vedi la fonte su '}${esc(src)}</a>` : '';
+    return `${top}<div class="answer-actions" style="margin-top:14px"><button class="btn primary" id="x-go">Vedi come arrivarci</button>${go}<span class="saved">${sel.out.date ? 'cerco i voli veri intorno a quella data' : 'cerco i voli veri nel periodo che hai scelto'}</span></div>`;
+  }
+  const solRow = (x, i) => { const firm = firmRow(x); return `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}${firm ? '' : ' soft'}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)}${x.out.date ? ` · ${esc(dayShort(x.out.date))}` : ''}${x.back?.date ? ` → ${esc(dayShort(x.back.date))}` : ''}${(x.out.carriers || []).length ? ` · ${esc(x.out.carriers.slice(0, 2).join(' + '))}` : ''}${x.out.stops == null ? '' : x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${firm ? eur(x.total) : 'da ' + eur(x.price)}<small>${firm ? (x.source ? esc(x.source) + (x.exact ? '' : ', indicativo') : 'voli ' + eur(x.price)) : [x.partial ? 'solo andata' : '', x.undated ? 'senza data' : ''].filter(Boolean).join(', ')}</small></span></button>`; };
   function renderExplore() {
     const r = S.plan, panel = $('#panel'); if (!panel || !r) return;
     const tripTxt = r.trip.oneWay ? 'solo andata' : r.trip.weekend ? 'partenza gio-sab, ritorno dom o lun' : `${r.trip.nightsMin}-${r.trip.nightsMax} notti`;
     const sel = r.results[S.xsel || 0], home = r.home || { lon: 12.25, lat: 41.8 };
     panel.innerHTML = `${closeBtn()}<div class="p-head"><h1>Ovunque${r.area ? ' ' + esc(r.area.label) : ''}</h1><p class="sub">da ${esc(r.home?.name || 'Roma')} · ${esc(r.period.label)} · ${esc(tripTxt)} · ${r.tried} mete${r.by === 'claude' ? ' trovate' : ' provate'}</p></div>${sourceBanner(r)}
-      ${sel ? `<div class="answer-top"><div class="answer-fig">${eur(sel.total)}</div><div class="what"><b style="font-weight:600">${esc(sel.name)}</b>, ${esc(sel.country)}<br>${sel.out.date ? esc(dayShort(sel.out.date)) : 'Date da scegliere'}${sel.back?.date ? ` → ${esc(dayShort(sel.back.date))}${sel.nights != null ? `, ${sel.nights} nott${sel.nights === 1 ? 'e' : 'i'}` : ''}` : ''} · ${r.ground ? 'stimato con bagaglio e treno' : 'stimato con il bagaglio'}${sel.link ? ` · <a class="link" href="${esc(sel.link)}" target="_blank" rel="noopener">${esc(sel.source || 'fonte')}</a>${sel.exact ? '' : ' (indicativo)'}` : ''}</div></div>
-      <div class="answer-actions" style="margin-top:14px"><button class="btn primary" id="x-go">Vedi come arrivarci</button>${sel.link ? `<a class="btn small" href="${esc(sel.link)}" target="_blank" rel="noopener">Vai a prenotare su ${esc(sel.source?.split(',')[0] || host(sel.link))}</a>` : ''}<span class="saved">${sel.out.date ? 'poi provo i trucchi su quelle date' : 'nel periodo che hai scelto'}</span></div>` : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
+      ${sel ? exploreHero(r, sel) : '<p class="muted">Nessuna meta trovata in questo periodo.</p>'}
       ${sel ? compareLinks(r.home?.code === 'ROM' ? 'FCO' : r.home?.code || 'FCO', sel.iata || sel.code, sel.out.date || null, sel.back?.date || null) : ''}
-      <h2 class="p-sec">Le mete, dalla più economica</h2>
-      <div class="sols">${r.results.map((x, i) => `<button class="sol${i === (S.xsel || 0) ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === (S.xsel || 0)}"><span class="rk">${x.rank}</span><span class="w">${esc(x.name)}<small>${esc(x.country)}${x.out.date ? ` · ${esc(dayShort(x.out.date))}` : ''}${x.back?.date ? ` → ${esc(dayShort(x.back.date))}` : ''}${(x.out.carriers || []).length ? ` · ${esc(x.out.carriers.slice(0, 2).join(' + '))}` : ''}${x.out.stops == null ? '' : x.out.stops ? ` · ${x.out.stops} scal${x.out.stops > 1 ? 'i' : 'o'}` : ' · diretto'}</small></span><span class="v">${eur(x.total)}<small>${x.source ? esc(x.source) + (x.exact ? '' : ', indicativo') : 'voli ' + eur(x.price)}</small></span></button>`).join('')}</div>
-      <p class="faint" style="font-size:12px;margin:10px 0 0">Il totale stima il bagaglio${r.ground ? ' e il treno per Fiumicino o Ciampino' : ''}. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
-    for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); bindClose(); const x = r.results[S.xsel]; globe?.fly([[home.lon, home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [home.lon, home.lat]] : null, label: `${x.name} ${eur(x.total)}` }); });
+      ${((hard, soft) => `${hard.length ? `<h2 class="p-sec">Le mete con un prezzo visto, dalla più economica</h2><div class="sols">${hard.map(([x, i]) => solRow(x, i)).join('')}</div>` : ''}${soft.length ? `<h2 class="p-sec">Solo un prezzo «da» <span class="right">${soft.length} mete</span></h2><p class="faint" style="font-size:12px;margin:0 0 8px">Prezzi minimi letti su pagine generiche, ${r.trip.oneWay ? 'senza data' : 'di sola andata o senza data'}: sono idee, non offerte.</p><div class="sols">${soft.map(([x, i]) => solRow(x, i)).join('')}</div>` : ''}`)(r.results.map((x, i) => [x, i]).filter(([x]) => firmRow(x)), r.results.map((x, i) => [x, i]).filter(([x]) => !firmRow(x)))}
+      <p class="faint" style="font-size:12px;margin:10px 0 0">I totali comprendono il bagaglio${r.ground ? ' e il treno per Fiumicino o Ciampino' : ''}. Il prezzo vero, con tutti i trucchi, lo calcolo quando apri la meta.</p>`;
+    for (const b of $$('.sol', panel)) b.addEventListener('click', () => { S.xsel = +b.dataset.i; renderExplore(); bindClose(); const x = r.results[S.xsel]; globe?.fly([[home.lon, home.lat], [x.lon, x.lat]], { back: x.back ? [[x.lon, x.lat], [home.lon, home.lat]] : null, label: `${x.name} ${firmRow(x) ? eur(x.total) : 'da ' + eur(x.price)}` }); });
     $('#x-go')?.addEventListener('click', () => {
       const x = r.results[S.xsel || 0], q = { ...readQ(), to: x.code };
       const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), t0 = today();
-      S.prev = { plan: S.plan, q: S.q, xsel: S.xsel || 0 };   // la × torna qui
+      S.prev = { plan: S.plan, q: S.q, xsel: S.xsel || 0 }; store.set('prev2', S.prev);   // la × torna qui, anche dopo un ricaricamento
       $('#q-to').value = x.name;
       runSearch({ ...q, trip: q.trip === 'multi' ? 'ar' : q.trip }, x.out.date ? { start: shift(x.out.date, -3) > shift(t0, 2) ? shift(x.out.date, -3) : shift(t0, 2), end: shift(x.out.date, 3), when: undefined } : {}, { keepBack: true });
     });
@@ -611,7 +649,7 @@
           else if (m.t === 'pensiero') { if (!cur || cur.role !== 'ai') S.chat.push((cur = { role: 'ai', text: '' })); cur.think = (cur.think || '') + m.d; }
           else if (m.t === 'strumento') { cur = null; S.chat.push({ role: 'tool', name: TOOL_NAMES[m.name] || m.name, detail: Object.values(m.input || {}).filter((x) => x != null && x !== '').join(' · ') }); }
           else if (m.t === 'risultato') { const t = [...S.chat].reverse().find((x) => x.role === 'tool' && x.ok === undefined); if (t) Object.assign(t, { ok: m.ok, msg: m.msg }); }
-          else if (m.t === 'viaggio') { S.plan = m.data; S.sel = 0; store.set('plan2', m.data); S.chat.push({ role: 'link', href: '#/cerca', text: `Apri il risultato ${m.data.kind === 'ovunque' ? `per Ovunque${m.data.area ? ' ' + m.data.area.label : ''}` : m.data.kind === 'multitratta' ? `del giro ${(m.data.stops || []).map((x) => x.name).join(', ')}` : `per ${m.data.place?.name || ''}`} in Cerca` }); }
+          else if (m.t === 'viaggio') { S.plan = m.data; S.sel = 0; store.set('plan2', m.data); S.prev = null; store.set('prev2', null); S.chat.push({ role: 'link', href: '#/cerca', text: `Apri il risultato ${m.data.kind === 'ovunque' ? `per Ovunque${m.data.area ? ' ' + m.data.area.label : ''}` : m.data.kind === 'multitratta' ? `del giro ${(m.data.stops || []).map((x) => x.name).join(', ')}` : `per ${m.data.place?.name || ''}`} in Cerca` }); }
           else if (m.t === 'progresso') { const t = [...S.chat].reverse().find((x) => x.role === 'tool'); if (t) t.detail = m.msg; }
           else if (m.t === 'errore') S.chat.push({ role: 'err', text: m.msg });
           if ($('#msgs')) draw();

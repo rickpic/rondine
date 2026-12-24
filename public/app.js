@@ -738,7 +738,7 @@
     $('#f-quota').addEventListener('submit', (e) => { e.preventDefault(); save({ maxSerpPerMonth: e.target.maxSerpPerMonth.value }, '#m-quota'); });
     $('#f-council').addEventListener('submit', (e) => { e.preventDefault(); const ms = $$('input[name=m]:checked', e.target).map((x) => x.value); if (ms.length < 3 || ms.length > 5) return saved('#m-council', 'Scegline da tre a cinque'); save({ councilMembers: ms }, '#m-council'); });
     $('#f-notify').addEventListener('submit', (e) => { e.preventDefault(); save({ notify: e.target.notify.checked }, '#m-notify'); });
-    $('#f-source')?.addEventListener('submit', (e) => { e.preventDefault(); const gs = $$('input[name=g]', e.target), on = gs.filter((x) => x.checked).map((x) => x.value); if (gs.length && !on.length) return saved('#m-source', 'Lascia acceso almeno un gruppo'); save({ priceSource: $('input[name=priceSource]:checked', e.target).value, claudeModel: e.target.claudeModel.value.trim(), claudeGroups: on.length === gs.length ? [] : on }, '#m-source'); });
+    $('#f-source')?.addEventListener('submit', (e) => { e.preventDefault(); const gs = $$('input[name=g]', e.target), on = gs.filter((x) => x.checked).map((x) => x.value); if (gs.length && !on.length) return saved('#m-source', 'Lascia acceso almeno un gruppo'); save({ priceSource: $('input[name=priceSource]:checked', e.target).value, claudeModel: e.target.claudeModel.value.trim(), claudeGroups: on.length === gs.length ? [] : on }, '#m-source', true); });
     $('#cl-check')?.addEventListener('click', async () => { $('#m-source').textContent = 'Controllo…'; await refreshStato(true); impostazioni(el); });
     bindRetry(() => impostazioni(el));
   }

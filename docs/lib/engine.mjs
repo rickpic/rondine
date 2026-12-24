@@ -12,6 +12,7 @@ import { resolveWhen, resolveTrip, nightsFor, isWeekendStart } from './periods.m
 import * as P from './providers/index.mjs';
 import * as brain from './brain.mjs';
 import { routeTricks } from './tricks.mjs';
+import { withCapitals } from './studio-view.mjs';
 import { settings } from './store.mjs';
 
 const DAY = 864e5;
@@ -310,7 +311,7 @@ export async function explore(q, onProgress = () => {}) {
   const any = await P.anywhere({ from: O.code, start, end });
   if (any?.length) {
     const metroOf = (code) => air(code)?.metro || code, best = new Map(); for (const x of any) { const k = metroOf(x.to); if (!best.has(k) || best.get(k).price > x.price) best.set(k, x); }
-    const ranked = [...best.entries()].filter(([k]) => air(k) && inArea(air(k)) && far(air(k))).sort((a, b) => a[1].price - b[1].price).slice(0, 24).map(([k]) => ({ c: k, a: air(k) }));
+    const ranked = [...best.entries()].filter(([k]) => air(k) && inArea(air(k)) && far(air(k))).sort((a, b) => a[1].price - b[1].price).slice(0, q.limit || 40).map(([k]) => ({ c: k, a: air(k) }));   // con Aviasales: le 40 mete più economiche, poi andata e ritorno veri per ognuna
     if (ranked.length) dests = ranked;
   }
   onProgress({ step: 'ovunque', msg: `Provo ${dests.length} mete${area ? ' ' + area.label : ''} ${when.label === 'quando costa meno' ? 'nei prossimi sei mesi' : when.label}${trip.oneWay ? ', solo andata' : trip.weekend ? ', partenza giovedì-sabato e ritorno domenica o lunedì' : `, ${trip.nightsMin}-${trip.nightsMax} notti`}` });
@@ -336,7 +337,7 @@ export async function explore(q, onProgress = () => {}) {
   }), st.demo ? 10 : 4);
   const list = rows.filter(Boolean).sort((a, b) => a.total - b.total).slice(0, q.limit || 40);
   list.forEach((r, i) => { r.rank = i + 1; });
-  return { kind: 'ovunque', ground: gEst > 0, query: { ...q, bag, start, end }, period: { kind: when.kind, label: when.label, weekend: !!trip.weekend }, trip, region: area?.id || null, area: area ? { id: area.id, label: area.label } : null, results: list, demo: st.demo, tried: dests.length, home: { code: O.code, name: O.name, lon: O.lon, lat: O.lat } };
+  return { kind: 'ovunque', ground: gEst > 0, query: { ...q, bag, start, end }, period: { kind: when.kind, label: when.label, weekend: !!trip.weekend }, trip, region: area?.id || null, area: area ? { id: area.id, label: area.label } : null, results: st.demo ? list : withCapitals(list, { home: O.main, ok: (a) => inArea(a) && far(a), O, area }), demo: st.demo, tried: dests.length, home: { code: O.code, name: O.name, lon: O.lon, lat: O.lat } };
 }
 
 // ------------------------------------------------------------------ più tappe (multitratta)

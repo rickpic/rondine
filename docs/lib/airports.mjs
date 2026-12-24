@@ -48,6 +48,11 @@ const RAW = [
   ['TIA', 'Tirana', 'Albania', 'EU', 41.41, 19.72], ['MLA', 'Malta', 'Malta', 'EU', 35.86, 14.48], ['LCA', 'Cipro Larnaca', 'Cipro', 'EU', 34.88, 33.63],
   ['RIX', 'Riga', 'Lettonia', 'EU', 56.92, 23.97], ['VNO', 'Vilnius', 'Lituania', 'EU', 54.63, 25.29], ['TLL', 'Tallinn', 'Estonia', 'EU', 59.41, 24.83],
   ['TBS', 'Tbilisi', 'Georgia', 'EU', 41.67, 44.95], ['KUT', 'Kutaisi', 'Georgia', 'EU', 42.18, 42.48], ['EVN', 'Erevan', 'Armenia', 'EU', 40.15, 44.4],
+  // le capitali che mancavano: Ovunque le mostra sempre, anche senza un prezzo
+  ['LJU', 'Lubiana', 'Slovenia', 'EU', 46.22, 14.46], ['BTS', 'Bratislava', 'Slovacchia', 'EU', 48.17, 17.21], ['SKP', 'Skopje', 'Macedonia del Nord', 'EU', 41.96, 21.62],
+  ['SJJ', 'Sarajevo', 'Bosnia ed Erzegovina', 'EU', 43.82, 18.33], ['TGD', 'Podgorica', 'Montenegro', 'EU', 42.36, 19.25], ['LUX', 'Lussemburgo', 'Lussemburgo', 'EU', 49.63, 6.21],
+  ['RMO', 'Chișinău', 'Moldavia', 'EU', 46.93, 28.93], ['PRN', 'Pristina', 'Kosovo', 'EU', 42.57, 21.04], ['GYD', 'Baku', 'Azerbaigian', 'EU', 40.47, 50.05], ['ESB', 'Ankara', 'Turchia', 'EU', 40.13, 32.99],
+  ['BSB', 'Brasilia', 'Brasile', 'LA', -15.87, -47.92], ['RBA', 'Rabat', 'Marocco', 'AF', 34.05, -6.75],
   // Medio Oriente e Nord Africa
   ['DXB', 'Dubai', 'Emirati Arabi', 'ME', 25.25, 55.36, 'DXB'], ['DWC', 'Dubai Al Maktoum', 'Emirati Arabi', 'ME', 24.9, 55.16, 'DXB'],
   ['AUH', 'Abu Dhabi', 'Emirati Arabi', 'ME', 24.43, 54.65], ['SHJ', 'Sharjah', 'Emirati Arabi', 'ME', 25.33, 55.52], ['DOH', 'Doha', 'Qatar', 'ME', 25.27, 51.61],
@@ -109,6 +114,9 @@ const RAW = [
 
 export const AIRPORTS = RAW.map(([iata, city, country, region, lat, lon, metro]) => ({ iata, city, country, region, lat, lon, metro: metro || null }));
 export const BY_IATA = new Map(AIRPORTS.map((a) => [a.iata, a]));
+// le capitali (codice di città o d'aeroporto): in Ovunque ci sono sempre, con il prezzo se l'ho visto, se no «da vedere»
+export const CAPITALS = ('LON PAR MAD LIS BER AMS BRU VIE PRG BUD WAW CPH ARN OSL HEL DUB ATH OTP SOF BEG ZAG LJU BTS TIA SKP SJJ TGD VNO RIX TLL KEF LUX MLA RMO PRN TBS EVN GYD ESB '
+  + 'IAD MEX BOG LIM SCL EZE BSB HAV TYO ICN BJS BKK HAN KUL SIN CGK MNL DEL KTM CMB AUH DOH AMM CAI RBA TUN ALG NBO ADD DSS ACC').split(' ');
 export const METROS = {
   ROM: 'Roma', MIL: 'Milano', VEN: 'Venezia', LON: 'Londra', PAR: 'Parigi', BRS: 'Bruxelles', IST: 'Istanbul', DXB: 'Dubai', BKK: 'Bangkok',
   BJS: 'Pechino', TYO: 'Tokyo', NYC: 'New York', MFL: 'Miami',

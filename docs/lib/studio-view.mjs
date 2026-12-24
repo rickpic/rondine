@@ -1,7 +1,7 @@
 // Rondine — come si leggono i prezzi studiati: "ovunque" e le informazioni sulla fonte di un risultato.
 // Senza moduli di Node, così lo usano allo stesso modo il server sul Mac e il sito online nel browser.
 'use strict';
-import { originOf, cityOf, BY_IATA, AIRPORTS, km } from './airports.mjs';
+import { originOf, cityOf, BY_IATA, AIRPORTS, km, CAPITALS } from './airports.mjs';
 import { bagCost, carrierName } from './hacks.mjs';
 import { resolveWhen, resolveTrip, nightsFor, isWeekendStart } from './periods.mjs';
 import { areaFrom } from './engine.mjs';
@@ -12,6 +12,19 @@ const air = (c) => BY_IATA.get(c) || AIRPORTS.find((a) => a.metro === c);
 const sites = (xs) => [...new Set((xs || []).map((x) => { const m = String(x).match(/([a-z0-9-]+\.)+[a-z]{2,}/i); return m ? m[0].replace(/^www\./, '') : String(x).split(/[\s(]/)[0]; }).filter((x) => x && x.length < 40))].slice(0, 8);
 
 // "ovunque" con i prezzi studiati: le rotte studiate (andata e ritorno veri) e le mete viste sui comparatori
+// le capitali della zona che non hanno un prezzo: in fondo all'elenco, «da vedere», così non spariscono
+// con un'area scelta (Ovunque Europa, Asia…) ci sono tutte le città della zona; con Ovunque nel mondo solo le capitali
+export function withCapitals(rows, { home, ok = () => true, O = null, area = null }) {
+  const have = new Set(rows.flatMap((x) => [x.code, x.iata])), out = [...rows], add = []; let rank = rows.length;
+  const pool = area ? [...new Map(AIRPORTS.filter((a) => ok(a)).map((a) => [a.metro || a.iata, a])).keys()] : CAPITALS;
+  for (const c of pool) {
+    const a = BY_IATA.get(c) || AIRPORTS.find((x) => x.metro === c); if (!a || have.has(c) || have.has(a.iata) || (a.metro && have.has(a.metro))) continue; have.add(c);
+    if (O && (O.airports?.includes(a.iata) || a.metro === O.code)) continue; if (!ok(a)) continue;
+    add.push({ code: a.metro || a.iata, iata: a.iata, name: cityOf(a.metro || a.iata) || a.city, country: a.country, region: a.region, lon: a.lon, lat: a.lat, km: Math.round(km(home, a)), total: null, price: null, missing: true, undated: true, out: { date: null, price: null, stops: null, carriers: [] }, back: null, nights: null, source: '', link: null, exact: false });
+  }
+  add.sort((x, y) => x.km - y.km).forEach((x) => { x.rank = ++rank; out.push(x); });
+  return out;
+}
 export function explore(snap, q) {
   const t0 = today(), area = areaFrom(q.to), bag = q.bag || 'trolley';
   const when = q.start ? resolveWhen({ start: q.start, end: q.end || q.start }, t0) : resolveWhen(q.when || '', t0);
@@ -42,7 +55,7 @@ export function explore(snap, q) {
   // prima le mete con un prezzo vero e datato, poi quelle con solo un «da»
   const soft = (x) => (x.partial || x.undated ? 1 : 0);
   rows.sort((a, b) => soft(a) - soft(b) || a.total - b.total).forEach((x, i) => { x.rank = i + 1; });
-  return { kind: 'ovunque', by: 'claude', source: 'raccolta', ground: false, query: { ...q, bag, start, end }, period: { kind: when.kind, label: when.label, weekend: !!trip.weekend }, trip, region: area?.id || null, area: area ? { id: area.id, label: area.label } : null, results: rows.slice(0, 40), demo: false, tried: rows.length, home: { code: O.code, name: O.name, lon: O.lon, lat: O.lat }, research: { raccolta: snap.anywhere?.at || snap.at, consulted: sites(snap.anywhere?.consulted || snap.consulted) } };
+  return { kind: 'ovunque', by: 'claude', source: 'raccolta', ground: false, query: { ...q, bag, start, end }, period: { kind: when.kind, label: when.label, weekend: !!trip.weekend }, trip, region: area?.id || null, area: area ? { id: area.id, label: area.label } : null, results: withCapitals(rows.slice(0, 40), { home, ok, O, area }), demo: false, tried: rows.length, home: { code: O.code, name: O.name, lon: O.lon, lat: O.lat }, research: { raccolta: snap.anywhere?.at || snap.at, consulted: sites(snap.anywhere?.consulted || snap.consulted) } };
 }
 // le informazioni di studio da attaccare a un risultato (fonte, quando, quali mete sono studiate)
 export function decorate(r, snap) {

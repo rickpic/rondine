@@ -23,3 +23,12 @@ test('ovunque: mai un ritorno inventato raddoppiando la sola andata', () => {
   assert.ok(!/ritorno stimato/.test(by.LIS.source));
   assert.equal(r.results[0].code, 'ATH', 'prima le mete con un prezzo vero e datato');
 });
+
+test('ovunque: le capitali e le città della zona ci sono sempre, anche senza prezzo', () => {
+  const mondo = explore(snap, { from: 'Roma', to: 'Ovunque', when: 'quando costa meno' });
+  const cph = mondo.results.find((x) => x.code === 'CPH');
+  assert.ok(cph && cph.missing && cph.price == null, 'Copenaghen c\'è, «da vedere», senza un prezzo inventato');
+  const eu = explore(snap, { from: 'Roma', to: 'Ovunque Europa', when: 'quando costa meno' });
+  assert.ok(eu.results.filter((x) => x.missing).length > mondo.results.filter((x) => x.missing && x.region === 'EU').length, 'con un\'area ci sono anche le città che non sono capitali');
+  assert.ok(eu.results.every((x) => x.region === 'EU'));
+});

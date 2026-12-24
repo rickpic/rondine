@@ -338,10 +338,13 @@
     }
     if (r.kind === 'ovunque') { globe.explore(r.results.slice(0, 30).map((x) => ({ lon: x.lon, lat: x.lat, label: `${x.name} ${firmRow(x) ? eur(x.total) : 'da ' + eur(x.price)}` }))); return; }
     const c = r.candidates[S.sel] || r.candidates[0]; if (!c) { globe.idle(); return; }
-    const co = (k) => r.coords?.[k], stops = [co(c.out.tickets[0].legs[0].from), ...c.out.tickets.flatMap((t) => t.legs.map((l) => co(l.to)))].filter(Boolean);
-    const back = c.back && !c.back.unknown ? [co(c.back.tickets[0].legs[0].from), ...c.back.tickets.flatMap((t) => t.legs.map((l) => co(l.to)))].filter(Boolean) : c.back ? [...stops].reverse() : null;
+    // la rondine rimbalza su ogni scalo: quelli tra due voli e quelli dentro un volo ("via Istanbul")
+    const co = (k) => r.coords?.[k], hop = (p) => [co(p.tickets[0].legs[0].from), ...p.tickets.flatMap((t) => t.legs.flatMap((l) => [...(l.viaCodes || []).map(co), co(l.to)]))].filter(Boolean);
+    const stops = hop(c.out), back = c.back && !c.back.unknown ? hop(c.back) : c.back ? [...stops].reverse() : null;
+    const ends = new Set([c.out.tickets[0].legs[0].from, c.out.tickets.at(-1).legs.at(-1).to]), seen = new Set(), markers = [];
+    for (const p of [c.out, c.back?.unknown ? null : c.back]) for (const t of p?.tickets || []) for (const l of t.legs) for (const k of [...(l.viaCodes || []), l.to]) if (!ends.has(k) && !seen.has(k) && co(k) && !(c.back?.tickets?.at(-1)?.legs.at(-1)?.to === k)) { seen.add(k); markers.push({ lon: co(k)[0], lat: co(k)[1], label: `scalo a ${city(k)}` }); }
     $('#globe')?.setAttribute('aria-label', `La rondine vola da ${city(c.out.from)} a ${city(c.out.to)}${c.back ? ' e ritorno' : ''}`);
-    globe.fly(stops, { back, label: `${r.place.name} ${eur(c.total)}` });
+    globe.fly(stops, { back, label: `${r.place.name} ${eur(c.total)}`, markers });
   }
   async function renderStart() {
     const panel = $('#panel'); if (!panel) return;
@@ -454,6 +457,7 @@
       <div class="answer-actions"><button class="btn small" id="watch-it">Sorveglia il prezzo</button><a class="link" href="#/chiedi?consiglio">Chiedi al consiglio</a><span class="saved" id="watch-msg" role="status"></span></div>
       ${compareHTML(c)}
       <section id="verdict" class="p-block"><h2 class="p-sec">Compro adesso o aspetto?</h2><span class="ph" style="height:40px"></span></section>
+      <div class="compare"><span>Lo storico dei prezzi, da guardare tu</span><a class="link" href="https://www.faredetective.com/farehistory/" target="_blank" rel="noopener">FareDetective</a></div>
       <section class="p-block"><h2 class="p-sec">Quando partire <span class="right">${esc(dayShort(r.query.start))} – ${esc(dayShort(r.query.end))}</span></h2>${calendarHTML(r)}</section>
       <section class="p-block"><h2 class="p-sec">Tutte le soluzioni <span class="right">${r.candidates.length} da ${r.searches} ricerche</span></h2>
         <div class="sols">${r.candidates.map((x, i) => `<button class="sol${i === S.sel ? ' sel' : ''}" data-i="${i}" aria-pressed="${i === S.sel}"><span class="rk">${x.rank}</span><span class="w">${esc([...new Set(x.out.tickets.flatMap((t) => t.carriers))].map(airline).join(' + '))}${x.rt ? ' · A/R unico' : ''}<small>${esc(dayShort(x.dep))}${x.back ? ` → ${esc(dayShort(x.back.date || x.back.dep))}` : ''} · ${esc(KIND2[x.kind] || x.kind)}${x.kind === 'altro-aeroporto' ? ` da ${esc(city(x.from))}` : x.hub ? ` a ${esc(city(x.hub))}` : ''}${x.risk ? ` · rischio ${pct(x.risk.p * 100, 1)}` : ''}</small></span><span class="v">${eur(x.total)}<small>${x.deal == null ? '' : `<span style="color:${x.dealSignificant ? 'var(--positive)' : 'inherit'}">${sgnPct(-x.deal)}</span> sul giusto`}</small></span></button>`).join('')}</div>

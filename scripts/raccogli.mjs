@@ -38,7 +38,7 @@ for (const m of due) {
   const P = resolvePlace(m); if (!P) { say('meta sconosciuta', m); continue; }
   const destAir = P.airports.map((a) => a.iata);
   const task = `Trova i prezzi più bassi dei voli di sola andata da ${O.name} (aeroporti ${O.airports.join(', ')}) a ${P.name} (aeroporti ${destAir.join(', ')}) e da ${P.name} a ${O.name}, con partenza tra il ${start} e il ${end}.
-Riporta da 12 a 30 offerte con date diverse sparse nel periodo: tratta 1 = andata da ${O.name} a ${P.name}, tratta 2 = ritorno da ${P.name} a ${O.name}. Se vedi solo prezzi di andata e ritorno, mettili nella tratta 1 con return_date. Nei trucchi scrivi i mesi e i giorni della settimana più economici che hai notato. Oggi è il ${today}.`;
+Riporta da 12 a 30 offerte con date diverse sparse nel periodo: tratta 1 = andata da ${O.name} a ${P.name}, tratta 2 = ritorno da ${P.name} a ${O.name}. Se vedi solo prezzi di andata e ritorno, mettili nella tratta 1 con return_date. Per ogni offerta indica la compagnia e, se la pagina li mostra, orari, durata e scali. Nei trucchi scrivi i mesi e i giorni della settimana più economici che hai notato. Oggi è il ${today}.`;
   try {
     const r = await claude.researchAll(task, { groups: GROUPS, onStep: step });
     const res = studio.addRoute(snap, { from: O.code, to: m, offers: r.offers, tips: r.tips, consulted: r.consulted }, OUT);
@@ -46,7 +46,7 @@ Riporta da 12 a 30 offerte con date diverse sparse nel periodo: tratta 1 = andat
   } catch (e) { failed++; say(`${P.name}: non riuscito (${e.message})`); if (/limit/i.test(e.message)) break; }   // al limite del piano ci si ferma
 }
 if (CONF.ovunque && !(failed && !ok)) {
-  const task = `Trova le mete più economiche da ${O.name} (aeroporti ${O.airports.join(', ')}) verso ovunque, con partenza tra il ${start} e il ${end}. Usa le pagine "Ovunque", "mete economiche da ${O.name}" e "voli economici da ${O.name}" di Skyscanner, Kayak, Momondo, Google Voli e simili. Riporta in destinations da 20 a 40 mete diverse, in Europa e nel mondo, con il prezzo più basso visto, il codice IATA e le date se ci sono; se il prezzo è di andata e ritorno metti anche return_date. Lascia offers vuoto. Oggi è il ${today}.`;
+  const task = `Trova le mete più economiche da ${O.name} (aeroporti ${O.airports.join(', ')}) verso ovunque, con partenza tra il ${start} e il ${end}. Usa le pagine "Ovunque", "mete economiche da ${O.name}" e "voli economici da ${O.name}" di Skyscanner, Kayak, Momondo, Google Voli e simili. Riporta in destinations da 20 a 40 mete diverse, in Europa e nel mondo, con il prezzo più basso visto, il codice IATA e le date se ci sono; se il prezzo è di andata e ritorno metti anche return_date. Lascia offers vuoto. Per ogni meta indica sempre il giorno di partenza (date) e la compagnia (airline) di quel prezzo; se la pagina "Ovunque" non li mostra, apri la pagina della rotta su quel sito e prendili da lì. Una meta senza data vale poco. Oggi è il ${today}.`;
   try {
     const r = await claude.researchAll(task, { groups: GROUPS, onStep: step });
     const res = studio.addAnywhere(snap, { from: O.code, destinations: r.destinations, consulted: r.consulted }, OUT);

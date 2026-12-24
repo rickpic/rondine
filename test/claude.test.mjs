@@ -32,3 +32,9 @@ test('tutte le fonti insieme: le offerte uguali si contano una volta', async () 
   assert.equal(r.searches, 3);
 });
 test('ovunque: le mete con la fonte', async () => { const r = await research.explore({ from: 'Roma', to: 'Ovunque', when: 'un weekend' }); assert.equal(r.results[0].code, 'LIS'); assert.equal(r.results[0].source, 'Kayak'); });
+test('andata e ritorno: solo le durate chieste, mai un\'altra durata', async () => {
+  // il finto claude ha ritorni solo dopo 11 notti: con 2-4 notti non deve proporre niente
+  await assert.rejects(research.plan({ from: 'Roma', to: 'Bangkok', when: 'quando costa meno', nightsMin: 2, nightsMax: 4 }), /nessun ritorno dopo 2-4 notti/);
+  const r = await research.plan({ from: 'Roma', to: 'Bangkok', when: 'quando costa meno', nightsMin: 9, nightsMax: 12 });
+  for (const c of r.candidates) assert.ok(c.nights >= 8 && c.nights <= 13, `${c.kind} con ${c.nights} notti`);
+});

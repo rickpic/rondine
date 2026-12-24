@@ -427,3 +427,8 @@ main.full { max-width: none; padding: 0; }
 .sf-nights input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--raised); }
 .sf-nights input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 0; }
 .sf-nights input[type=range]:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; border-radius: 8px; }
+
+/* ---------- la × per chiudere un risultato ---------- */
+.p-close { position: sticky; top: 0; float: right; z-index: 3; width: 36px; height: 36px; margin: -6px -8px 0 8px; border: 0; border-radius: 999px; background: var(--raised); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; transition: background .15s, transform .1s; }
+.p-close:hover { background: var(--active); } .p-close:active { transform: scale(.94); }
+.p-close:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }

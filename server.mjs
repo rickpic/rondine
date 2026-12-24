@@ -74,7 +74,10 @@ const routes = {
       // "Fai cercare al tuo Claude adesso": per una meta non ancora studiata, una ricerca col tuo Claude (usa il tuo piano)
       const viaClaude = (b.force === 'claude' && cs.ok) || P.source() === 'claude', studied = !viaClaude && P.source() === 'raccolta';
       const E = viaClaude ? research : engine, prog = (p) => out({ t: 'progresso', ...p }), anywhere = engine.isAnywhere(args.to);
-      const r = b.mode === 'multi' ? await E.multi(args, prog) : anywhere ? (studied ? studio.explore(P.snap(), args) : await E.explore(args, prog)) : await E.plan(args, prog);
+      // se la pagina chiude la richiesta (una ricerca nuova), si fermano anche i Claude di questa
+      const ac = new AbortController(); res.on('close', () => { if (!res.writableEnded) ac.abort(); }); const opt = { signal: ac.signal };
+      const r = b.mode === 'multi' ? await E.multi(args, prog, opt) : anywhere ? (studied ? studio.explore(P.snap(), args) : await E.explore(args, prog, opt)) : await E.plan(args, prog, opt);
+      if (ac.signal.aborted) return;
       r.source = viaClaude ? 'claude' : P.source();
       if (studied && !anywhere && b.mode !== 'multi') studio.decorate(r, P.snap());
       out({ t: 'risultato', data: r });

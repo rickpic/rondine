@@ -490,7 +490,13 @@
   const TOOL_NAMES = { cerca_viaggio: 'Cerco il viaggio', calendario: 'Guardo il calendario', cerca_voli: 'Cerco i voli', andamento_prezzo: 'Chiedo alla vedetta', sorveglia_volo: 'Metto il volo sotto sorveglianza', prezzo_giusto: 'Chiedo il prezzo giusto alla rete', trucchi: 'Consulto i trucchi', trova_aeroporti: 'Cerco gli aeroporti' };
   function connectHTML() {
     return `<div class="card-head"><h2>Collega Claude</h2></div>
-      <p class="muted" style="margin:0 0 12px;max-width:68ch">Rondine usa Claude Opus 5.5 per la chat e per il consiglio. Ricerca, calendario, vedetta e reti funzionano anche senza. ${esc(S.stato?.ai?.why ? `Adesso: ${S.stato.ai.why}.` : '')}</p>
+      <p class="muted" style="margin:0 0 12px;max-width:68ch">La chat e il consiglio usano il tuo Claude: basta che Claude Code abbia fatto l'accesso con il tuo account. Ricerca, calendario, vedetta e reti funzionano anche senza. ${esc(S.stato?.ai?.why ? `Adesso: ${S.stato.ai.why}.` : '')}</p>
+      <ol style="margin:0 0 14px;padding-left:20px;line-height:24px;max-width:70ch">
+        <li>Installa Claude Code, se non c'è: <pre>curl -fsSL https://claude.ai/install.sh | bash</pre></li>
+        <li>Accedi con il tuo account Claude: <pre>claude auth login</pre></li>
+        <li>Premi "Ho fatto, ricontrolla".</li>
+      </ol>
+      <p class="muted" style="margin:0 0 8px;max-width:68ch">In alternativa, con un account della Claude Console (si paga a parte):</p>
       <ol style="margin:0;padding-left:20px;line-height:24px;max-width:70ch">
         <li>Installa la riga di comando di Anthropic, se non c'è: <pre>brew install anthropics/tap/ant</pre></li>
         <li>Accedi dal tuo terminale (si apre il browser; serve un account della Claude Console, diverso da claude.ai): <pre>ant auth login</pre></li>
@@ -513,7 +519,7 @@
   function chatPane(p, rerender) {
     const off = !S.stato?.ai?.ok;
     const lastName = S.plan?.place?.name || S.plan?.stops?.map((x) => x.name).join(' e ') || null;   // l'ultima ricerca: una meta, ovunque o più tappe
-    const starters = [lastName ? `Conviene davvero la soluzione per ${lastName}? Compro ora?` : S.plan?.kind === 'ovunque' ? 'Tra le mete che hai trovato, quale conviene davvero?' : 'Come arrivo a Bangkok a febbraio spendendo poco?', 'Qual è il mese migliore per andare a Tokyo in primavera?', 'Spiegami lo scalo fai da te e quanto rischio', 'Sorveglia il volo Roma-New York del 20 aprile'];
+    const starters = [lastName ? `Conviene davvero la soluzione per ${lastName}? Compro ora?` : S.plan?.kind === 'ovunque' ? 'Tra le mete che hai trovato, quale conviene davvero?' : 'Come arrivo a Bangkok a febbraio spendendo poco?', 'Qual è il mese migliore per andare a Tokyo in primavera?', 'Studia i voli Roma–Tokyo per marzo', 'Spiegami lo scalo fai da te e quanto rischio'];
     p.innerHTML = `<div class="grid"><section class="card s12 chat">
       <div class="msgs" id="msgs" aria-live="polite">${off ? connectHTML() : S.chat.length ? '' : `<p class="muted" style="margin:0">Scrivi dove vuoi andare e quando, anche in modo vago. Claude cerca, confronta i trucchi e ti dice come e quando partire.</p>`}</div>
       <div>${!off && !S.chat.length ? `<div class="starters">${starters.map((s, i) => `<button class="btn small" data-s="${i}">${esc(s)}</button>`).join('')}</div>` : ''}
@@ -714,8 +720,8 @@
         <form class="panel" id="f-quota"><div><div class="meter"><i style="width:${max ? Math.min(100, (used / max) * 100) : 0}%"></i></div><div class="meter-ends"><span>${used} usate questo mese</span><span>tetto ${max}</span></div></div>
           <label class="f">Tetto di ricerche al mese<input class="input" type="number" name="maxSerpPerMonth" min="0" value="${esc(max)}" style="max-width:160px"></label>
           <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end"><span class="saved" id="m-quota" role="status"></span><button class="btn primary" type="submit">Salva</button></div></form></div>
-      <div class="set"><div class="lab"><h2>Claude</h2><p>La chat e il consiglio usano Claude Opus 5.5 con il ripiego automatico su un altro modello se una risposta viene rifiutata. Il resto di Rondine funziona anche senza.</p></div>
-        <div class="panel">${st.ai?.ok ? `<div class="key-row"><div class="h">Collegato <span class="pill pos">${esc(st.ai.model)}</span></div><span class="help">Le credenziali vengono da "ant auth login" o da ANTHROPIC_API_KEY: Rondine non le salva.</span></div>` : connectHTML()}</div></div>
+      <div class="set"><div class="lab"><h2>Claude</h2><p>La chat e il consiglio usano il tuo Claude (Claude Code, con il tuo account), oppure la Messages API se hai un account della Console. Il resto di Rondine funziona anche senza.</p></div>
+        <div class="panel">${st.ai?.ok && st.ai.via === 'claude' ? `<div class="key-row"><div class="h">Collegato <span class="pill pos">il tuo Claude</span></div><span class="help">La chat e il consiglio usano Claude Code con il tuo account (${esc(st.ai.bin || 'claude')}): consumano il tuo piano come le ricerche.</span></div>` : st.ai?.ok ? `<div class="key-row"><div class="h">Collegato <span class="pill pos">${esc(st.ai.model)}</span></div><span class="help">Le credenziali vengono da "ant auth login" o da ANTHROPIC_API_KEY: Rondine non le salva.</span></div>` : connectHTML()}</div></div>
       <div class="set"><div class="lab"><h2>Il consiglio</h2><p>Da tre a cinque membri, dai file della skill council. Munger tiene il seggio dell'economia e il suo voto pesa una volta e mezza.</p></div>
         <form class="panel" id="f-council"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px">${members.map((m) => `<label class="toggle"><input type="checkbox" name="m" value="${esc(m)}" ${chosen.has(m) ? 'checked' : ''}> ${esc(titleCase(m))}</label>`).join('') || '<p class="muted">Non trovo la skill council in ~/.claude/agents.</p>'}</div>
           <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end"><span class="saved" id="m-council" role="status"></span><button class="btn primary" type="submit">Salva</button></div></form></div>

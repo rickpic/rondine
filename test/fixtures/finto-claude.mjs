@@ -2,6 +2,12 @@
 // Un finto `claude` per le prove: risponde come Claude Code in modalità non interattiva, senza rete e senza account.
 const a = process.argv.slice(2);
 if (a[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'prova@example.com' })); process.exit(0); }
+// senza --json-schema è una domanda semplice (il consiglio): una risposta di testo con la posizione
+if (!a.includes('--json-schema')) {
+  const prompt = a[a.indexOf('-p') + 1] || '', twice = /secondo giro|round 2|gli altri/i.test(prompt);
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: `Scelgo la soluzione s1: costa meno e il rischio è basso.${twice ? ' Non sono d\'accordo con chi dice di aspettare.' : ''}\nSTANCE: s1 | CONFIDENCE: high | DEALBREAKER: no`, total_cost_usd: 0 }));
+  process.exit(0);
+}
 const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const say = (m) => process.stdout.write(JSON.stringify(m) + '\n');
 say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebSearch', input: { query: 'voli Roma Bangkok' } }] } });

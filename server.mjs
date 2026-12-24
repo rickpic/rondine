@@ -54,6 +54,12 @@ function impostazioni() { const s = settings(); return { ...s, keys: Object.from
 const routes = {
   'GET /api/stato': async (req, res) => { const again = new URL(req.url, 'http://x').searchParams.has('ricontrolla'); const cs = await claudeWeb.status(again); P.setClaudeReady(cs.ok); const s = stato(); s.ai = await agent.aiStatus(again); s.claudeWeb = { ...cs, groups: claudeWeb.SOURCE_GROUPS.map(({ id, name, sites }) => ({ id, name, sites })) }; send(res, 200, s); },
   'GET /api/periodi': (req, res) => send(res, 200, presets()),
+  // il server MCP del tuo Claude (lib/mcp-rondine.mjs) chiama qui gli strumenti di Rondine, con il codice di questo avvio
+  'POST /api/strumento': async (req, res, q, b) => {
+    if (!b?.token || b.token !== agent.toolToken()) return send(res, 403, { ok: false, error: 'codice non valido' });
+    try { send(res, 200, { ok: true, result: await agent.toolCall(String(b.chat || ''), String(b.name || ''), b.input || {}) }); }
+    catch (e) { send(res, 200, { ok: false, error: e.message }); }
+  },
   'GET /api/dal-vivo': (req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' }); res.write(': ciao\n\n');
     live.add(res); const ping = setInterval(() => res.write(': ping\n\n'), 25000);
@@ -154,6 +160,7 @@ const server = http.createServer(async (req, res) => {
 if (!brain.load()) { log('nessuna rete salvata: alleno sul mondo dimostrativo'); brain.startTraining(); }
 claudeWeb.status().then((cs) => { P.setClaudeReady(cs.ok); log(cs.ok ? `il tuo Claude è pronto per cercare i prezzi (${cs.bin})` : `il tuo Claude non è pronto: ${cs.why}`); });
 loadStudio();
+agent.configure({ port: PORT });
 watchDir(studio.DIR, onStudio);
 watchDir(PUB, onPage);
 watch.start();

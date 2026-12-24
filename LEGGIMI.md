@@ -186,15 +186,15 @@ Matrix ITA (non vuole accessi automatici). Le compagnie conosciute sono 125, ogn
 
 ## La chat e il consiglio
 
-La chat e il consiglio usano la Messages API di Anthropic, non il tuo piano Claude. Per collegarli, accedi dal tuo
-terminale con:
+La chat e il consiglio usano **il tuo Claude** (Claude Code, con il tuo account): basta l'accesso fatto con
+`claude auth login`. Nella chat Claude usa gli strumenti di Rondine (cerca, ovunque, più tappe, calendario, vedetta…)
+attraverso un piccolo server MCP (`lib/mcp-rondine.mjs`) che passa le chiamate al server sul Mac, e i risultati
+compaiono nella chat. Se gli chiedi di studiare una rotta ("studia i voli Roma–Tokyo per marzo"), cerca sul web e
+salva i prezzi con lo strumento `salva_prezzi`: il sito si aggiorna da solo. Nel consiglio ogni membro è una sessione
+del tuo Claude senza strumenti. Tutto consuma il tuo piano.
 
-```bash
-ant auth login
-```
-
-Se `ant` manca, installalo con `brew install anthropics/tap/ant`. In alternativa imposta `ANTHROPIC_API_KEY`
-prima di avviare Rondine. Il resto del sito funziona anche senza.
+In alternativa la chat e il consiglio possono usare la Messages API, con un account della Claude Console (si paga a
+parte): `ant auth login`, oppure `ANTHROPIC_API_KEY` prima di avviare Rondine.
 
 ## I dati
 

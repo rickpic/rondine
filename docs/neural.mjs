@@ -47,7 +47,7 @@ function encodeTicket(o) {
   return x;
 }
 export const SCALE = 2.5;
-export const TICKET = { id: 'biglietto', name: 'Prezzo giusto', INPUTS: TICKET_INPUTS, LAYERS: [TICKET_INPUTS.length, 48, 24, 2], encode: encodeTicket, outputs: ['Scende se aspetti', 'Prezzo giusto'] };
+export const TICKET = { id: 'biglietto', name: 'Prezzo giusto', INPUTS: TICKET_INPUTS, LAYERS: [TICKET_INPUTS.length, 128, 96, 48, 2], encode: encodeTicket, outputs: ['Scende se aspetti', 'Prezzo giusto'] };
 
 // ------------------------------------------------------------------ rete 2: la vedetta
 const WATCH_INPUTS = mkInputs([
@@ -86,7 +86,7 @@ export function seriesLabels(hist, t, lastSeen) {
   return { drop: m < hist[t].price * DROP ? 1 : 0, chg: Math.log(m / hist[t].price) };
 }
 export const CHG_SCALE = .3;
-export const WATCH = { id: 'vedetta', name: 'Vedetta', INPUTS: WATCH_INPUTS, LAYERS: [WATCH_INPUTS.length, 24, 12, 2], outputs: ['Scende nei prossimi 14 giorni', 'Variazione attesa'] };
+export const WATCH = { id: 'vedetta', name: 'Vedetta', INPUTS: WATCH_INPUTS, LAYERS: [WATCH_INPUTS.length, 64, 48, 24, 2], outputs: ['Scende nei prossimi 14 giorni', 'Variazione attesa'] };
 
 // ------------------------------------------------------------------ il percettrone, uguale per le due reti
 // model: { L: [n0, n1, ...], W: [Float32Array], b: [Float32Array], meta }

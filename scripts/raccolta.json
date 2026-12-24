@@ -1,0 +1,9 @@
+{
+  "origine": "ROM",
+  "mesi": 3,
+  "mete": ["LON", "PAR", "BCN", "LIS", "AMS", "ATH", "NYC", "TYO", "BKK", "DXB", "MAD", "BER"],
+  "perGiorno": 5,
+  "ovunque": true,
+  "giorniValidi": 3,
+  "gruppi": []
+}

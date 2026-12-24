@@ -33,7 +33,7 @@ function stato() {
 function impostazioni() { const s = settings(); return { ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([k, v]) => [k, { set: !!v, masked: masked(v) }])) }; }
 
 const routes = {
-  'GET /api/stato': async (req, res) => { const again = new URL(req.url, 'http://x').searchParams.has('ricontrolla'); const cs = await claudeWeb.status(again); P.setClaudeReady(cs.ok); const s = stato(); s.ai = await agent.aiStatus(again); s.claudeWeb = cs; send(res, 200, s); },
+  'GET /api/stato': async (req, res) => { const again = new URL(req.url, 'http://x').searchParams.has('ricontrolla'); const cs = await claudeWeb.status(again); P.setClaudeReady(cs.ok); const s = stato(); s.ai = await agent.aiStatus(again); s.claudeWeb = { ...cs, groups: claudeWeb.SOURCE_GROUPS.map(({ id, name, sites }) => ({ id, name, sites })) }; send(res, 200, s); },
   'GET /api/periodi': (req, res) => send(res, 200, presets()),
   'GET /api/aeroporti': (req, res, q) => send(res, 200, searchAirports(q.get('q') || '', 8)),
   'POST /api/cerca': async (req, res, q, b) => {
@@ -92,6 +92,7 @@ const routes = {
     if (typeof b.notify === 'boolean') patch.notify = b.notify;
     if (typeof b.groundTransport === 'boolean') patch.groundTransport = b.groundTransport;
     if (['auto', 'claude', 'api', 'demo'].includes(b.priceSource)) patch.priceSource = b.priceSource;
+    if (Array.isArray(b.claudeGroups)) { const ids = claudeWeb.SOURCE_GROUPS.map((g) => g.id); patch.claudeGroups = b.claudeGroups.filter((x) => ids.includes(x)); }
     if (typeof b.claudeModel === 'string' && /^[a-z0-9.\[\]-]{0,40}$/.test(b.claudeModel)) patch.claudeModel = b.claudeModel;
     saveSettings(patch); send(res, 200, impostazioni());
   },

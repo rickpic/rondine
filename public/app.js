@@ -53,7 +53,8 @@
   }
   // da dove vengono i prezzi di questo risultato
   function sourceBanner(r) {
-    if (r.source === 'claude' || r.by === 'claude') { const x = r.research || {}; return `<p class="notice good">Prezzi veri trovati dal tuo Claude sul web${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}: ${x.searches || 0} ricerche, ${x.fetches || 0} pagine lette. Controlla il prezzo dal link prima di pagare.</p>`; }
+    if (r.source === 'raccolta') { const x = r.research || {}; return `<p class="notice good">Prezzi veri raccolti dal tuo Claude il ${esc(dayShort(x.raccolta || ''))}${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}. Si aggiornano ogni mattina, solo per le mete raccolte: per qualsiasi altra meta avvia Rondine sul Mac.</p>`; }
+    if (r.source === 'claude' || r.by === 'claude') { const x = r.research || {}; return `<p class="notice good">Prezzi veri trovati dal tuo Claude sul web${x.sources?.length ? ' su ' + x.sources.map(esc).join(', ') : x.consulted?.length ? ' su ' + x.consulted.slice(0, 5).map(esc).join(', ') : ''}: ${x.groups?.length ? x.groups.length + ' Claude insieme, ' : ''}${x.searches || 0} ricerche, ${x.fetches || 0} pagine lette${x.failed?.length ? ` (non riusciti: ${x.failed.map(esc).join(', ')})` : ''}. Controlla il prezzo dal link prima di pagare.</p>`; }
     if (r.demo) return `<p class="notice bad">Prezzi inventati per provare Rondine: non sono offerte vere. ${S.stato?.online ? 'Per i prezzi veri avvia Rondine sul Mac e collega il tuo Claude.' : '<a class="link" href="#/impostazioni">Collega il tuo Claude o una fonte</a> per i prezzi veri.'}</p>`;
     return `<p class="notice good">Prezzi veri dalle fonti collegate.</p>`;
   }
@@ -63,7 +64,7 @@
   async function refreshStato(force) {
     try { S.stato = await api('api/stato' + (force ? '?ricontrolla' : '')); } catch { return; }
     const pill = $('#demo-pill'), src = S.stato.source || (S.stato.demo ? 'demo' : 'api');
-    pill.hidden = false; pill.textContent = src === 'demo' ? 'Prezzi inventati' : src === 'claude' ? 'Prezzi veri: il tuo Claude' : 'Prezzi veri';
+    pill.hidden = false; pill.textContent = src === 'demo' ? 'Prezzi inventati' : src === 'claude' ? 'Prezzi veri: il tuo Claude' : src === 'raccolta' ? `Prezzi veri del ${dayShort(S.stato.raccolta.at)}` : 'Prezzi veri';
     pill.className = `pill ${src === 'demo' ? 'warn' : 'pos'}`; pill.title = src === 'demo' ? 'I prezzi sono inventati per provare Rondine: collega il tuo Claude o una fonte' : 'Da dove vengono i prezzi';
     const ai = $('#ai-pill'); ai.hidden = S.stato.ai?.ok; ai.textContent = 'AI spenta';
     if (!S.stato.ai?.ok) ai.title = `Claude non è collegato: ${S.stato.ai?.why || ''}`;
@@ -144,7 +145,7 @@
     const hp = new URLSearchParams(location.hash.split('?')[1] || '');
     if (hp.get('da')) $('#q-from').value = hp.get('da');
     if (hp.get('tappe')) { $('#q-trip').value = 'multi'; $('#stops').innerHTML = ''; drawStops(hp.get('tappe').split(',').map((t) => { const [to, n] = t.split(':'); return { to, nights: +n || 4 }; })); setMode(); if (hp.get('quando')) $('#q-when').value = hp.get('quando'); history.replaceState(null, '', '#/cerca'); setTimeout(runSearch, 50); return; }
-    if (hp.get('meta') || hp.get('quando')) { $('#q-to').value = hp.get('meta') || 'Ovunque'; if (hp.get('quando')) $('#q-when').value = hp.get('quando'); if (hp.get('viaggio') && TRIPS[hp.get('viaggio')]) $('#q-trip').value = hp.get('viaggio'); history.replaceState(null, '', '#/cerca'); setTimeout(runSearch, 50); return; }
+    if (hp.get('meta') || hp.get('quando')) { $('#q-to').value = hp.get('meta') || 'Ovunque'; if (hp.get('quando')) $('#q-when').value = hp.get('quando'); $('#q-trip').value = hp.get('viaggio') && TRIPS[hp.get('viaggio')] ? hp.get('viaggio') : $('#q-trip').value === 'multi' ? '4-8' : $('#q-trip').value; setMode(); history.replaceState(null, '', '#/cerca'); setTimeout(runSearch, 50); return; }
     if (S.plan) renderResult(); else renderStart();
   }
   const renderResult = () => (S.plan.kind === 'ovunque' ? renderExplore : S.plan.kind === 'multitratta' ? renderMulti : renderPlan)();
@@ -257,11 +258,13 @@
     const ideas = [['Un weekend ovunque', { to: 'Ovunque', when: 'Un weekend', trip: 'weekend' }], [`Ovunque a ${mon(2)}`, { to: 'Ovunque', when: mon(2), trip: '4-8' }], ['L\'Asia quando costa meno', { to: 'Ovunque in Asia', when: 'Quando costa meno', trip: '9-14' }], [`Bangkok a ${mon(2)}`, { to: 'Bangkok', when: mon(2), trip: '9-14' }], ['New York in primavera', { to: 'New York', when: 'Primavera', trip: '6-8' }], [`Un weekend a Lisbona`, { to: 'Lisbona', when: 'Un weekend', trip: 'weekend' }], ['Tokyo quando costa meno', { to: 'Tokyo', when: 'Quando costa meno', trip: '9-14' }]];
     const hs = (S.hacks?.hacks || []).filter((h) => h.engine && !h.banned);
     panel.innerHTML = `<div class="p-head"><h1>Dove andiamo?</h1><p class="sub">Da Roma, andata e ritorno, con il bagaglio già nel prezzo. Scrivi una meta o lascia Ovunque.</p></div>
-      ${S.stato?.demo ? `<p class="notice" style="margin:0 0 18px">Senza fonti collegate i prezzi sono sintetici, per provare. <a class="link" href="#/impostazioni">Collega le fonti</a></p>` : ''}
+      ${S.stato?.demo ? `<p class="notice bad">Prezzi inventati per provare Rondine: non sono offerte vere. ${S.stato?.online ? 'Per i prezzi veri avvia Rondine sul Mac o attiva la raccolta giornaliera.' : '<a class="link" href="#/impostazioni">Collega il tuo Claude</a> per i prezzi veri.'}</p>` : ''}
+      ${S.stato?.raccolta ? `<p class="notice good">Prezzi veri raccolti dal tuo Claude il ${esc(dayShort(S.stato.raccolta.at))} per ${S.stato.raccolta.mete.map((m) => esc(m.name)).join(', ')}${S.stato.raccolta.ovunque ? ', e le mete più economiche verso ovunque' : ''}.</p><div class="ideas" style="margin-bottom:8px">${S.stato.raccolta.mete.map((m) => `<button class="btn small" data-meta="${esc(m.code)}">${esc(m.name)}</button>`).join('')}</div>` : ''}
       <h2 class="p-sec">Idee</h2><div class="ideas">${ideas.map(([t], i) => `<button class="btn small" data-idea="${i}">${esc(t)}</button>`).join('')}</div>
       <h2 class="p-sec">Voli sorvegliati <a class="right link" href="#/vedetta">Apri la vedetta</a></h2>
       ${w.watches.length ? w.watches.slice(0, 4).map((x) => `<a class="watch-row" href="#/vedetta" style="text-decoration:none"><span>${esc(x.fromName)} → ${esc(x.toName)}<br><small>${esc(day(x.dep))}</small></span><span class="r">${eur(x.verdict?.stats.price)}<br><small>${x.verdict ? (x.verdict.decision === 'compra' ? 'Compra ora' : 'Aspetta') : '—'}</small></span></a>`).join('') : `<p class="empty">Nessuno. Dopo una ricerca premi "Sorveglia il prezzo": la vedetta ti dirà quando comprare.</p>`}
       <h2 class="p-sec">I trucchi che provo</h2><ul class="hk">${hs.map((h) => `<li><b>${esc(h.name)}</b><span>${esc(h.what)}</span></li>`).join('')}</ul>`;
+    for (const b of $$('[data-meta]', panel)) b.addEventListener('click', () => { $('#q-to').value = b.textContent; runSearch({ ...readQ(), to: b.dataset.meta }); });
     for (const b of $$('[data-idea]', panel)) b.addEventListener('click', () => { const q = { ...readQ(), ...ideas[+b.dataset.idea][1] }; $('#q-to').value = q.to; $('#q-when').value = q.when; $('#q-trip').value = q.trip; runSearch(q); });
     globe?.idle();
   }
@@ -315,7 +318,12 @@
     const r = S.plan, panel = $('#panel'); if (!panel || !r) return;
     const tripTxt = r.trip?.oneWay ? 'solo andata' : r.trip?.weekend ? 'un weekend' : `${r.trip?.nightsMin}-${r.trip?.nightsMax} notti`;
     const head = `<div class="p-head"><h1>${esc(r.home?.name || 'Roma')} → ${esc(r.place.name)}</h1><p class="sub">${esc(r.period?.chosen || '')} · ${esc(tripTxt)}</p></div>${sourceBanner(r)}`;
-    if (!r.candidates.length) { panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>`; return; }
+    if (!r.candidates.length) {
+      const ro = S.stato?.raccolta?.origin;
+      if (r.source === 'raccolta' && ro && r.home?.code !== ro.code) { panel.innerHTML = head + `<p class="muted">La raccolta giornaliera del tuo Claude parte da ${esc(ro.name)}: da ${esc(r.home?.name || '')} qui non ci sono prezzi veri. Per partire da un'altra città avvia Rondine sul Mac.</p><div class="ideas"><button class="btn small" id="use-origin">Parti da ${esc(ro.name)}</button></div>`; $('#use-origin').addEventListener('click', () => { $('#q-from').value = ro.name; runSearch(); }); return; }
+      if (r.source === 'raccolta') { panel.innerHTML = head + `<p class="muted">${esc(r.place.name)} non è tra le mete che il tuo Claude raccoglie ogni giorno, o non ha prezzi in questo periodo. Le mete raccolte:</p><div class="ideas">${(r.collected || []).map((m) => `<button class="btn small" data-meta="${esc(m.code)}">${esc(m.name)}</button>`).join('')}</div>`; for (const b of $$('[data-meta]', panel)) b.addEventListener('click', () => { $('#q-to').value = b.textContent; runSearch({ ...readQ(), to: b.dataset.meta }); }); return; }
+      panel.innerHTML = head + `<p class="muted">Nessun volo trovato in questo periodo. Prova un altro periodo, un'altra durata o togli il limite sugli scali fai da te.</p>`; return;
+    }
     const c = r.candidates[S.sel] || r.candidates[0], first = c.out.tickets[0].legs[0], lastL = c.out.tickets.at(-1).legs.at(-1);
     panel.innerHTML = `${head}
       <div class="answer-top"><div class="answer-fig">${eur(c.total)}</div><div class="what">${c.back ? 'andata e ritorno' : 'solo andata'}${r.ground ? ', porta a porta' : ', bagaglio compreso'}${c.nights != null ? `, ${c.nights} nott${c.nights === 1 ? 'e' : 'i'}` : ''}.<br>${esc(KIND2[c.kind] || c.kind)}${c.kind === 'altro-aeroporto' ? `: ${esc(city(c.from))}` : c.kind === 'fai-da-te' ? ` a ${esc(city(c.hub))}` : ''}.</div></div>
@@ -613,10 +621,11 @@
     for (let l = 0; l < L.length - 1; l++) {
       const ws = []; const nIn = L[l], nOut = L[l + 1], Wl = m.W[l];
       for (let i = 0; i < nIn; i++) for (let j = 0; j < nOut; j++) ws.push([Math.abs(Wl[i * nOut + j]), i, j]);
-      ws.sort((a, b) => b[0] - a[0]); const top = ws.slice(0, Math.min(140, ws.length)), mx = top[0]?.[0] || 1;
+      ws.sort((a, b) => b[0] - a[0]); const top = ws.slice(0, Math.min(180, ws.length)), mx = top[0]?.[0] || 1;
       for (const [a, i, j] of top) lines += `<line x1="${colX(l)}" y1="${y(l, i)}" x2="${colX(l + 1)}" y2="${y(l + 1, j)}" stroke="#f5f5f7" stroke-opacity="${(.06 + .5 * (a / mx)).toFixed(3)}" stroke-width="1"/>`;
     }
-    let dots = ''; L.forEach((n, l) => { for (let i = 0; i < n; i++) dots += `<circle cx="${colX(l)}" cy="${y(l, i)}" r="${l === L.length - 1 ? 5 : 3}" fill="${l === L.length - 1 ? '#d4ff1f' : '#9a9a9e'}"/>`; });
+    // con tanti neuroni in uno strato i cerchi si fanno più piccoli, così non si toccano
+    let dots = ''; L.forEach((n, l) => { const r = l === L.length - 1 ? 5 : Math.max(.9, Math.min(3, ((H - 20) / n) * .36)); for (let i = 0; i < n; i++) dots += `<circle cx="${colX(l)}" cy="${y(l, i)}" r="${r.toFixed(2)}" fill="${l === L.length - 1 ? '#d4ff1f' : '#9a9a9e'}"/>`; });
     const inL = labels.map((t, i) => `<text x="${padL - 12}" y="${y(0, i) + 4}" text-anchor="end" font-size="11" fill="#949494">${esc(t)}</text>`).join('');
     const outL = outs.map((t, i) => `<text x="${colX(L.length - 1) + 12}" y="${y(L.length - 1, i) + 4}" font-size="12" fill="#f5f5f7">${esc(t)}</text>`).join('');
     el.innerHTML = `<svg class="neurons" viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(`Rete ${L.join(', ')}: ${labels.length} sensi in ingresso, ${outs.join(' e ')} in uscita`)}">${lines}${dots}${inL}${outL}</svg>`;
@@ -659,6 +668,7 @@
           <div class="key-row"><div class="h">Il tuo Claude ${st.claudeWeb?.ok ? '<span class="pill pos">Pronto</span>' : '<span class="pill warn">Non pronto</span>'}</div>
             ${st.claudeWeb?.ok ? `<span class="help">Uso ${esc(st.claudeWeb.bin)}${st.claudeWeb.account ? ', account ' + esc(st.claudeWeb.account) : ''}.</span>` : `<span class="help">${esc(st.claudeWeb?.why || 'non controllato')}. Nel Terminale, una volta sola:</span>
             <ol class="steps-n"><li>Installa Claude Code: <code>curl -fsSL https://claude.ai/install.sh | bash</code></li><li>Accedi con il tuo account Claude: <code>claude auth login</code></li><li>Torna qui e premi Ricontrolla.</li></ol>`}</div>
+          <div class="f"><span>Le fonti, tutte insieme: un Claude per gruppo</span><div class="groups">${(st.claudeWeb?.groups || []).map((g) => `<label class="toggle" title="${esc(g.sites.join(', '))}"><input type="checkbox" name="g" value="${esc(g.id)}" ${!s.claudeGroups?.length || s.claudeGroups.includes(g.id) ? 'checked' : ''}> ${esc(g.name)}</label>`).join('')}</div><span class="help">Ogni gruppo acceso è un Claude in più che lavora insieme agli altri: la ricerca dura uguale ma usa più limiti del tuo piano.</span></div>
           <label class="f">Modello di Claude per le ricerche (facoltativo)<input class="input" name="claudeModel" value="${esc(s.claudeModel || '')}" placeholder="quello del tuo piano, per esempio sonnet" style="max-width:280px" autocomplete="off" spellcheck="false"></label>
           <div style="display:flex;gap:12px;align-items:center;justify-content:flex-end"><span class="saved" id="m-source" role="status"></span><button type="button" class="btn small" id="cl-check">Ricontrolla</button><button class="btn primary" type="submit">Salva</button></div></form></div>`}
       <div class="set"><div class="lab"><h2>I siti del tuo elenco</h2><p>Come Rondine usa comparatori, agenzie e compagnie.</p></div>
@@ -667,7 +677,7 @@
           <dt>Link per confrontare</dt><dd>Ogni risultato si apre su Google Voli, Skyscanner, Kayak, Momondo, Aviasales, eDreams e sul sito della compagnia (${Object.keys(S.hacks?.sites || {}).length} compagnie)</dd>
           <dt>Non usati</dt><dd>Skiplagged, perché vende hidden city; Hopper e Going, che non hanno pagine da leggere; Matrix ITA, che non vuole accessi automatici. Rondine non entra dove serve un accesso e non aggira i blocchi.</dd></dl></div></div>
       <div class="set"><div class="lab"><h2>Fonti dei voli</h2><p>${st.demo ? 'Adesso nessuna fonte è collegata e i prezzi sono del mondo dimostrativo: sintetici, buoni per provare.' : `Collegate: ${(st.sources || []).filter((x) => x.configured).map((x) => esc(x.name)).join(', ')}.`} Ogni prezzo vero visto resta salvato e allena le reti. Expedia e Rome2Rio danno accesso solo ai partner; Kiwi e Skyscanner funzionano se hai una chiave partner. Rondine non legge i siti che lo vietano.</p></div>
-        ${s.online ? `<div class="panel"><p class="muted" style="margin:0;line-height:21px">Questa è la versione online: gira tutta nel tuo browser con il mondo dimostrativo. Le fonti vere, la vedetta che ricontrolla da sola, Claude e il consiglio funzionano avviando Rondine sul Mac con <code>npm start</code>.</p></div>` : ''}
+        ${s.online ? `<div class="panel"><p class="muted" style="margin:0;line-height:21px">Questa è la versione online: gira tutta nel tuo browser. ${st.raccolta ? `Usa i prezzi veri che il tuo Claude raccoglie ogni mattina su GitHub (ultimi: ${esc(dayShort(st.raccolta.at))}).` : 'Senza la raccolta giornaliera del tuo Claude usa solo prezzi inventati.'} La ricerca su qualsiasi meta, la vedetta che ricontrolla da sola, la chat e il consiglio funzionano avviando Rondine sul Mac.</p></div>` : ''}
         <form class="panel" id="f-keys" ${s.online ? 'hidden' : ''}>${KEYS.map(([id, n, help, url]) => `<div class="key-row"><div class="h"><label for="k-${id}">${esc(n)}</label>${s.keys[id]?.set ? '<span class="pill pos">Collegata</span>' : '<span class="pill">Non collegata</span>'}</div>
           <input class="input" id="k-${id}" name="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${s.keys[id]?.set ? esc(s.keys[id].masked) + ' (lascia vuoto per tenerla)' : 'Incolla la chiave'}" aria-describedby="h-${id}">
           <span class="help" id="h-${id}">${esc(help)} <a class="link" href="${url}" target="_blank" rel="noopener" style="font-weight:500">Come averla</a>${s.keys[id]?.set ? ` · <button type="button" class="link danger" data-clear="${id}" style="font-weight:500">Scollega</button>` : ''}</span></div>`).join('')}
@@ -699,7 +709,7 @@
     $('#f-quota').addEventListener('submit', (e) => { e.preventDefault(); save({ maxSerpPerMonth: e.target.maxSerpPerMonth.value }, '#m-quota'); });
     $('#f-council').addEventListener('submit', (e) => { e.preventDefault(); const ms = $$('input[name=m]:checked', e.target).map((x) => x.value); if (ms.length < 3 || ms.length > 5) return saved('#m-council', 'Scegline da tre a cinque'); save({ councilMembers: ms }, '#m-council'); });
     $('#f-notify').addEventListener('submit', (e) => { e.preventDefault(); save({ notify: e.target.notify.checked }, '#m-notify'); });
-    $('#f-source')?.addEventListener('submit', (e) => { e.preventDefault(); save({ priceSource: $('input[name=priceSource]:checked', e.target).value, claudeModel: e.target.claudeModel.value.trim() }, '#m-source'); });
+    $('#f-source')?.addEventListener('submit', (e) => { e.preventDefault(); const gs = $$('input[name=g]', e.target), on = gs.filter((x) => x.checked).map((x) => x.value); if (gs.length && !on.length) return saved('#m-source', 'Lascia acceso almeno un gruppo'); save({ priceSource: $('input[name=priceSource]:checked', e.target).value, claudeModel: e.target.claudeModel.value.trim(), claudeGroups: on.length === gs.length ? [] : on }, '#m-source'); });
     $('#cl-check')?.addEventListener('click', async () => { $('#m-source').textContent = 'Controllo…'; await refreshStato(true); impostazioni(el); });
     bindRetry(() => impostazioni(el));
   }

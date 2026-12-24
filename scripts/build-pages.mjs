@@ -5,7 +5,9 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.join(ROOT, 'docs');
-fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, 'static'), { recursive: true });
+// tutto si ricostruisce, tranne docs/data: i prezzi raccolti dal tuo Claude ogni giorno
+fs.mkdirSync(OUT, { recursive: true }); for (const f of fs.readdirSync(OUT)) if (f !== 'data') fs.rmSync(path.join(OUT, f), { recursive: true, force: true });
+fs.mkdirSync(path.join(OUT, 'static'), { recursive: true });
 const copy = (from, to) => fs.cpSync(path.join(ROOT, from), path.join(OUT, to), { recursive: true });
 copy('public', '.');
 copy('lib', 'lib');

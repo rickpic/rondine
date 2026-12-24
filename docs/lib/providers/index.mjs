@@ -24,6 +24,18 @@ export const SOURCES = {
   duffel: { name: 'Duffel', live: true, url: 'https://duffel.com', key: 'duffel', note: 'offerte prenotabili via NDC e GDS; cercare è gratis' },
   demo: { name: 'Mondo dimostrativo', live: false, note: 'prezzi sintetici per provare il sito: non sono prezzi reali' },
 };
+// ------------------------------------------------------------------ la raccolta
+// I prezzi raccolti ogni giorno dal tuo Claude (scripts/raccogli.mjs), che il sito online carica all'avvio.
+// Le rotte sono "ROM-BKK" e "BKK-ROM"; ogni rotta ha i suoi biglietti, con la data e la fonte.
+export const snap = () => globalThis.__RONDINE_PREZZI || null;
+function snapItems(from, to) {
+  const s = snap(); if (!s) return [];
+  const keys = [`${from}-${to}`]; for (const a of expand(from)) for (const b of expand(to)) keys.push(`${a}-${b}`);
+  const metroOf = (c) => AIRPORTS.find((x) => x.iata === c)?.metro || c; keys.push(`${metroOf(from)}-${metroOf(to)}`);
+  const out = []; for (const k of new Set(keys)) out.push(...(s.routes?.[k]?.items || []));
+  return out;
+}
+export const collectedRoutes = () => Object.keys(snap()?.routes || {});
 // il tuo Claude è pronto? Lo aggiorna il server (lib/providers/claude-web.mjs status)
 let claudeReady = false;
 export const setClaudeReady = (v) => { claudeReady = !!v; };
@@ -31,6 +43,7 @@ export const setClaudeReady = (v) => { claudeReady = !!v; };
 export function source() {
   const s = settings(), k = s.keys, api = !!(k.serpapi || k.travelpayouts || k.duffel || k.kiwi || k.skyscanner), pref = s.priceSource || 'auto';
   if (pref === 'demo') return 'demo';
+  if (!api && snap()) return 'raccolta';   // il sito online con i prezzi raccolti ogni giorno dal tuo Claude
   if (pref === 'claude') return claudeReady ? 'claude' : api ? 'api' : 'demo';
   if (pref === 'api') return api ? 'api' : claudeReady ? 'claude' : 'demo';
   return api ? 'api' : claudeReady ? 'claude' : 'demo';
@@ -79,6 +92,7 @@ function remember(items, q) {
 export async function search({ from, to, date, ret = null, mode = 'explore' }) {
   const s = settings(), k = s.keys;
   if (isDemo()) return { items: (ret ? demoRound(from, to, date, ret) : demoSearch(from, to, date)).slice(0, 10), source: 'demo', demo: true };
+  if (source() === 'raccolta') return { items: snapItems(from, to).filter((it) => it.legs[0].dep.startsWith(date) && (ret ? it.roundTrip && it.returnDate === ret : !it.roundTrip)).sort((a, b) => a.price - b.price), source: 'raccolta', demo: false };
   const ck = `s|${from}|${to}|${date}|${ret}|${mode}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
   const order = mode === 'confirm' ? ['google', 'skyscanner', 'kiwi', 'duffel', 'aviasales'] : ['aviasales', 'kiwi', 'skyscanner', 'google', 'duffel'];
   const errors = [];
@@ -102,6 +116,11 @@ export async function search({ from, to, date, ret = null, mode = 'explore' }) {
 // Il prezzo più basso di ogni giorno in un intervallo (per il calendario e per scegliere le date).
 export async function calendar({ from, to, start, end }) {
   if (isDemo()) return { days: demoCalendar(from, to, start, end), source: 'demo', demo: true };
+  if (source() === 'raccolta') {
+    const by = new Map(); for (const it of snapItems(from, to)) { if (it.roundTrip) continue; const d = it.legs[0].dep.slice(0, 10); if (d < start || d > end) continue; if (!by.has(d) || by.get(d).price > it.price) by.set(d, { date: d, price: it.price, stops: it.stops, carriers: it.carriers, source: 'raccolta' }); }
+    const days = []; for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const x = d.toISOString().slice(0, 10); days.push(by.get(x) || { date: x, price: null }); }
+    return { days, source: 'raccolta', demo: false };
+  }
   const k = settings().keys, ck = `c|${from}|${to}|${start}|${end}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
   const days = new Map();
   if (k.travelpayouts) {
@@ -137,6 +156,7 @@ export function historyOf({ from, to, date, days = 120 }) {
 // Nel mondo dimostrativo risponde null (il motore prova le mete una per una). [{ to, date, price, stops, carriers, source }]
 export async function anywhere({ from = 'ROM', start, end }) {
   if (isDemo()) return null;
+  if (source() === 'raccolta') return (snap()?.anywhere?.rows || []).filter((x) => !x.date || (x.date >= start && x.date <= end)).map((x) => ({ to: x.code, date: x.date, price: x.price, stops: null, carriers: x.airline ? [x.airline] : [], source: x.source }));
   const k = settings().keys, ck = `a|${from}|${start}|${end}`, hit = cacheGet(ck, 6 * H); if (hit) return hit;
   const best = new Map(), add = (x) => { if (!x?.to || !x.price || x.date < start || x.date > end) return; const cur = best.get(x.to); if (!cur || x.price < cur.price) best.set(x.to, x); };
   const months = new Set(); for (let d = new Date(start + 'T00:00:00Z'); d <= new Date(end + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) months.add(d.toISOString().slice(0, 7));

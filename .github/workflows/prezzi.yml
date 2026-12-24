@@ -1,0 +1,43 @@
+# Rondine — ogni mattina il tuo Claude cerca i prezzi veri da Roma e li pubblica sul sito online.
+# Serve il segreto CLAUDE_CODE_OAUTH_TOKEN, creato sul Mac con "claude setup-token" (vedi LEGGIMI.md).
+# Senza il segreto la raccolta non parte e il sito resta con i prezzi inventati.
+name: Prezzi veri
+on:
+  schedule:
+    - cron: '17 5 * * *'   # ogni giorno alle 6:17 ora italiana (7:17 con l'ora legale)
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: prezzi
+  cancel-in-progress: false
+jobs:
+  raccogli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installa Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Il tuo Claude cerca i prezzi
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          RONDINE_MODELLO: sonnet
+          RONDINE_DATA: ${{ runner.temp }}/rondine-dati
+        run: node scripts/raccogli.mjs
+      - name: Pubblica i prezzi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "rondine-raccolta"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then echo "Niente di nuovo da pubblicare."; exit 0; fi
+          git commit -m "Prezzi veri del $(date -u +%F)"
+          git pull --rebase --autostash
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" > /dev/null || true

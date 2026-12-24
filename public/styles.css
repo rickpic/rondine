@@ -397,3 +397,5 @@ main.full { max-width: none; padding: 0; }
 
 .sbar .ac-list { right: auto; min-width: 320px; }
 .sbar .ac-list li > span:first-child { white-space: nowrap; }
+
+.groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 14px; margin: 6px 0; }

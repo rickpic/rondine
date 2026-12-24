@@ -22,16 +22,32 @@ npm start
 
 Poi apri http://localhost:8788. Rondine ascolta solo sul tuo Mac.
 
-C'è anche una versione online che gira tutta nel browser, senza server: lì i prezzi sono solo inventati e Claude
-non c'è. `npm run online` la ricostruisce nella cartella `docs/` per GitHub Pages.
+C'è anche una versione online che gira tutta nel browser, senza server: https://rickpic.github.io/rondine/.
+Lì i prezzi veri sono quelli che il tuo Claude raccoglie ogni mattina su GitHub (vedi sotto); senza la raccolta
+sono inventati. `npm run online` la ricostruisce nella cartella `docs/` (tranne `docs/data`, i prezzi raccolti).
 
 ## I prezzi veri con il tuo Claude
 
 Rondine avvia Claude Code (il comando `claude`, con il tuo account Claude) senza finestra, con due soli strumenti:
-la ricerca web e la lettura di pagine pubbliche. Claude cerca su Google Voli, Skyscanner, Kayak, Momondo,
-Kiwi.com, agenzie come eDreams e Trip.com e sui siti delle compagnie. Restituisce solo i prezzi che ha visto davvero,
-ognuno con il link della pagina; se la pagina dice "da 389 €" lo segna come indicativo. Non entra dove serve un
-accesso, non aggira blocchi o captcha e non propone mai il hidden city.
+la ricerca web e la lettura di pagine pubbliche. Per ogni ricerca partono **nove Claude insieme**, uno per gruppo
+di fonti, e alla fine le offerte si uniscono senza doppioni:
+
+| Gruppo | Fonti |
+| --- | --- |
+| Google Voli | Google Voli e i risultati di Google |
+| Skyscanner | Skyscanner, con le pagine delle rotte e del mese più economico |
+| Kayak, Momondo, Cheapflights | Kayak, Momondo, Cheapflights |
+| Kiwi, Aviasales, Jetcost, Trabber | Kiwi.com, Aviasales, Jetcost, Trabber |
+| Agenzie italiane ed europee | eDreams, Opodo, Volagratis, lastminute.com, Bravofly, eSky, Gotogate, Mytrip, Logitravel, Destinia, Govolo |
+| Agenzie internazionali | Trip.com, Expedia, Booking.com, Agoda, Priceline, CheapTickets, Hotwire |
+| Compagnie low cost | i siti delle low cost che volano su quella rotta (Ryanair, easyJet, Wizz Air, Vueling, Volotea, LEVEL, Norse, AirAsia…) |
+| Compagnie di linea | i siti delle compagnie di linea che volano su quella rotta (ITA, Lufthansa, Air France-KLM, Turkish, Emirates, Qatar…) |
+| Hopper e Going | le pagine pubbliche di prezzi, previsioni e offerte |
+
+Ogni Claude fa al massimo 5 ricerche e legge 5 pagine. Restituisce solo i prezzi che ha visto davvero, ognuno con il
+link della pagina; se la pagina dice "da 389 €" lo segna come indicativo. Non entra dove serve un accesso, non aggira
+blocchi o captcha e non propone mai il hidden city. In Impostazioni puoi spegnere i gruppi che non ti servono:
+ogni gruppo acceso è un Claude in più, quindi la ricerca dura uguale ma usa più limiti del tuo piano.
 
 Per collegarlo, una volta sola, nel Terminale:
 
@@ -49,6 +65,36 @@ la vedetta lo usa per decidere quando comprare, e ricontrolla ogni volo sorvegli
 
 Finché le reti sono allenate sui prezzi inventati, con i prezzi veri Rondine non mostra il "prezzo giusto": sarebbe
 un confronto sbagliato.
+
+## I prezzi veri sul sito online: la raccolta giornaliera
+
+Ogni mattina alle 6:17 GitHub esegue `.github/workflows/prezzi.yml`: installa Claude Code e, con il tuo codice di
+accesso, lancia `scripts/raccogli.mjs`. Il tuo Claude (con tutti i gruppi di fonti insieme) cerca le mete più
+economiche da Roma e, a rotazione, andata e ritorno per alcune mete nei prossimi tre mesi. I risultati finiscono in
+`docs/data/prezzi.json` (i prezzi validi degli ultimi tre giorni) e in `docs/data/storico/` (ogni prezzo visto), e
+il sito online li usa da solo. Le mete, quante al giorno e i gruppi si scelgono in `scripts/raccolta.json`.
+
+Per attivarla, una volta sola, nel Terminale del Mac (dopo aver installato Claude Code):
+
+```bash
+claude setup-token
+```
+
+Copia il codice che stampa, poi salvalo come segreto del repository (il comando te lo chiede, incollalo lì):
+
+```bash
+gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo rickpic/rondine
+```
+
+Per la prima raccolta senza aspettare la mattina:
+
+```bash
+gh workflow run prezzi.yml --repo rickpic/rondine
+```
+
+Il codice dà accesso al tuo piano Claude: resta nei segreti di GitHub, non finisce mai nel sito né nel codice, e
+puoi revocarlo quando vuoi. La raccolta usa Sonnet per consumare meno; si cambia con `RONDINE_MODELLO` nel file
+dell'automazione. Senza il segreto la raccolta non parte e il sito resta con i prezzi inventati.
 
 ## Cosa fa
 
@@ -84,7 +130,10 @@ un confronto sbagliato.
   giorno in cui l'ha visto e studia la curva di prenotazione della rotta. Poi dice "compra ora" o "aspetta", e chi
   l'ha deciso. Avvisa quando il prezzo scende, tocca la tua soglia o è il momento di comprare.
 - **Due reti neurali come in Vedetta** (`public/neural.mjs`). Sono MLP scritte a mano, con tanh, Adam e uno stop
-  anticipato sulla convalida.
+  anticipato sulla convalida. Il prezzo giusto ha tre strati nascosti da 128, 96 e 48 neuroni (circa 20.000 pesi),
+  la vedetta da 64, 48 e 24 (circa 5.300). Sugli stessi dati le reti grandi battono quelle piccole di prima: errore
+  sul prezzo 28,5% contro 29,5%, rimpianto della vedetta 11,3% contro 14,1% (le piccole non superavano la regola
+  "compra a N giorni", le grandi sì).
   - *Prezzo giusto*: quanto dovrebbe costare un biglietto, per riconoscere un affare.
   - *Vedetta*: la probabilità che il prezzo scenda entro 14 giorni.
 - **Il giudice** (`lib/judge.mjs`). Una rete decide solo se batte i modelli semplici su un periodo che non ha

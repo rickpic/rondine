@@ -120,7 +120,7 @@ const routes = {
   'GET /api/impostazioni': (req, res) => send(res, 200, impostazioni()),
   'POST /api/impostazioni': (req, res, q, b) => {
     const patch = {};
-    if (b.keys && typeof b.keys === 'object') { patch.keys = {}; for (const k of ['travelpayouts', 'serpapi', 'duffel', 'kiwi', 'skyscanner']) if (typeof b.keys[k] === 'string') patch.keys[k] = b.keys[k].trim(); }
+    if (b.keys && typeof b.keys === 'object') { patch.keys = {}; for (const k of ['travelpayouts', 'serpapi', 'duffel', 'kiwi', 'skyscanner', 'amadeus', 'ignav']) if (typeof b.keys[k] === 'string') patch.keys[k] = b.keys[k].trim(); }
     if (['zaino', 'trolley', 'stiva'].includes(b.bag)) patch.bag = b.bag;
     if (Number.isFinite(+b.hourValue) && b.hourValue !== '') patch.hourValue = Math.max(0, Math.min(200, +b.hourValue));
     if (Number.isFinite(+b.maxSerpPerMonth) && b.maxSerpPerMonth !== '') patch.maxSerpPerMonth = Math.max(0, Math.min(100000, Math.round(+b.maxSerpPerMonth)));
